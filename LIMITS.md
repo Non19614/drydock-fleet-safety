@@ -1,0 +1,23 @@
+# Honest Limits & Threat Boundaries — Drydock (`fleet-safety/`)
+
+1. **Structural Canary Misses (`T9` Time-Bomb, `T10` Prod-Address Bomb, `T11` 3rd-Call Drain, `T16` Ledger-Sequence Bomb, plus 8 of 15 Blind-Agent Trojans):**
+   Any canary-only probe — including our multi-actor 2-cycle SAC canary — **cannot** catch a malicious upgrade that behaves 100% honestly during the canary window (`T9`, `T16`), checks `env.current_contract_address() == canary_vault` (`T10`), or waits until call `>= 3` (`T11`). We do not hide these misses; they are explicitly tested and reported as canary misses. Defense against them relies on **layered controls**: mandatory post-probe timelock, permissionless user exit under `v1`, ML-DSA-44 guardian veto, 1-tx rollback, and SEP-55 source-attested builds.
+2. **Off-Chain SEP-55 Attestation Verifier Trust Assumption (M3):**
+   Soroban contracts cannot fetch GitHub Artifact Attestations over HTTPS on-chain. The SEP-55 check (verifying that a candidate WASM SHA-256 matches a signed GitHub build provenance attestation for the expected `source_repo`) runs **off-chain**, and a verifier signs an attestation statement checked on-chain by the manager. **The attestation verifier key is therefore an explicit trust assumption** (compromise of that key alone still cannot bypass the multi-actor canary, timelock, or guardian veto, and vice versa).
+3. **Fee Crossover Honesty:**
+   CAP-0085 `promote_prod` alone is cheap (`5,947` stroops vs `3,946` stroops/vault standalone), **but** the full guarded upgrade (`stage + probe + promote`) costs `92,881` stroops warm (crossover **`N = 24`**) and `1,079,277` stroops cold when the canary pays first-time SAC balance rent (crossover **`N = 274`**; M4 re-measures with canary pre-funded at bootstrap). At small fleets (`N = 5`), CAP-85 **loses on total stroops**; its benefit at small `N` is atomic zero-split-version upgrades and $O(1)$ CPU scaling.
+4. **Demo Timelock Duration:**
+   Testnet demonstrations use a short timelock (e.g. `20–30s`) so judges can verify both early-promotion rejection and post-timelock promotion in under 2 minutes. Production deployments must set `min_timelock_secs` to hours or days so depositors have real notice and exit time.
+5. **Single Admin & Guardian Key in Demo:**
+   Testnet runs use disposable Ed25519 admin keys and a single ML-DSA-44 guardian key. Production deployments should place admin behind a multisig/DAO and hold guardian keys in offline/HSM custody.
+6. **Preventive Control on Stellar & Unaudited Testnet Status:**
+   No public malicious Soroban contract-upgrade exploit is documented on Stellar mainnet as of December 2026; this project is a **preventive control** motivated by cross-chain upgrade exploits and CAP-0085's new fleet-wide blast radius. All deployments are **Stellar Testnet only**, unaudited, and use synthetic trojan test fixtures.
+7. **Key Immutability & Residual Gaps from Independent AI Review (`AUDIT.md`, reviewed by a separate AI agent — not a formal audit):**
+   - **Key immutability:** `admin` and `attestation_verifier` keys are **immutable** after `__constructor` deployment; rotating either requires deploying a new manager contract (or migrating fleets). By contrast, `guardian_pq_pk` supports **two-step timelocked rotation** (`propose_guardian_rotation` → `min_timelock_secs` delay → `execute_guardian_rotation`, cancellable via `cancel_guardian_rotation`).
+   - **SEP-55 pinning:** `submit_attestation` now pins `repo_hash == expected_repo_hash` per fleet and enforces domain separation (`DRYDOCK_SEP55_V2`, contract ID XDR, network passphrase hash, monotonic `verifier_nonce`). `attested_at` is stored but no max-age expiry window is enforced on-chain.
+   - `submit_attestation` stores `repo_hash` and `attested_at` on-chain, but `promote_prod` only checks key existence (no on-chain `expected_repo_hash` or expiry policy filter yet).
+   - `guardian_msg` and `sep55_msg` domain-separate by action/nonce/hash but do not yet bind `env.current_contract_address()` or `env.ledger().network_id()` (do not reuse the same guardian/verifier key across multiple managers or networks).
+   - `Admin`, `GuardianPqPk`, `AttestationVerifier`, and `MinTimelockSecs` are immutable after `__constructor` (no key rotation).
+   - `web/server.cjs` runs local fixture hash + live GitHub SEP-55 API verification (full live Testnet execution is triggered via `npm test -- --fresh`).
+   - `contracts/account-fleet` provides a unit-tested `v1` `CustomAccountInterface` template; live Testnet CAP-0085 upgrade receipts are for the vault fleet only.
+   - `cargo-mutants` is not installed on the build host and was not executed locally.

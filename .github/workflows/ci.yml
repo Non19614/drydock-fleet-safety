@@ -1,0 +1,56 @@
+name: CI — Tests, Deployed-Equals-Built & SEP-55 Attestation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  contracts-and-sep55:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+          components: clippy
+      - name: Run Rust test suite (31 synthetic trojans, proptest, adversarial — zero pre-build)
+        env:
+          STELLAR_CLI_VERSION: "30.1.0"
+        run: cargo test -- --nocapture
+      - name: Build release WASMs (wasm32v1-none)
+        env:
+          STELLAR_CLI_VERSION: "30.1.0"
+        run: cargo build --target wasm32v1-none --release
+      - name: Setup Node & install deps for deployed-equals-built check
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Verify deployed-equals-built WASM SHA-256
+        run: node scripts/check-deployed-equals-built.cjs --artifact
+      - name: Generate SEP-55 GitHub Build Provenance Attestation
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            target/wasm32v1-none/release/fleet_manager.wasm
+            target/wasm32v1-none/release/vault_v1.wasm
+            target/wasm32v1-none/release/vault_v2_good.wasm
+            target/wasm32v1-none/release/account_fleet.wasm
+
+  node-sdk-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: node sdk/ts/test.cjs

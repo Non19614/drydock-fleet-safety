@@ -1,0 +1,106 @@
+# Judges Verification Guide — Drydock (`fleet-safety/`)
+
+Every claim below is backed by an exact command, expected output, and live Stellar Testnet transaction link (Protocol 30).
+
+## 1. Claims by Rubric Criterion
+
+### Working Product (30 pts)
+| Claim | Status | Command | Expected Output | Live Testnet Tx |
+|---|---|---|---|---|
+| Naive self-probe promotes `v2_trojan` & drains 2.5 XLM | **Verified** | `cd fleet-safety && npm test` | `PASS tx naive_victim_withdraw_drained` (`victim` delta `0`, manager `+25000000`) | [Promote](https://stellar.expert/explorer/testnet/tx/d404a122ec1e8e4e5b3cc664cfcacca07207054c9e0c336c75aceb3830e49494) · [Drain](https://stellar.expert/explorer/testnet/tx/3999c9e3ddda2e14560c77dc8a4caa7194767a51aae23617d1c946fdfa037463) |
+| Multi-actor 2-cycle SAC canary rejects `v2_trojan` & keeps `prod` on `v1` | **Verified** | `cd fleet-safety && npm test` | `PASS tx multi_probe_trojan_rejected` (`code=4`) | [Reject](https://stellar.expert/explorer/testnet/tx/fe1814d1c397d81306e9a83686e8e9426284ad4bd16e7fdd481cd4177a7eb735) · [Good Promote](https://stellar.expert/explorer/testnet/tx/bb281bdab1469395e964604d30d7a20a49bd773a991ebe0be80d88e8ea6a842d) |
+| Fresh live Testnet separation (`< 2 min`, Node only, no wallet) | **Verified** | `cd fleet-safety && npm test -- --fresh` | `PASS` in **79.82s** | Live Friendbot txs |
+| Mandatory post-probe timelock + permissionless `v1` user exit | **Verified** | `cd fleet-safety && npm run m2-m3` | Early promote rejected (`#8`); victim exits 2.5 XLM under `v1` | [User Exit](https://stellar.expert/explorer/testnet/tx/225b659b7ef585c5a5450e4ab8e2894dfc7147172a350f2f961e9b50beead927) |
+| CAP-0087 ML-DSA-44 PQ guardian veto + pause + domain-separated V2 replay rejection + unpause + timelocked guardian rotation | **Verified** | `cd fleet-safety && npm run m2-m3` | Veto pauses (`#9`), replay fails (`#10`), unpause clears | [Veto](https://stellar.expert/explorer/testnet/tx/2327c9a1801b7bb9728d142369dd1023225b1c3ead3c1770454b799c222a8916) · [Unpause](https://stellar.expert/explorer/testnet/tx/fd6b02b388372efd72b3900e9317c3b9eb71ab5de816cb361a01ca03c0e426aa) |
+| M3 SEP-55 domain-separated V2 + pinned `expected_repo_hash` attestation gate + 1-tx atomic rollback | **Verified** | `cd fleet-safety && npm run m2-m3` | Wrong repo (`#14`) & unattested (`#11`) rejected; attested promotes; rollback restores `v1` | [Attest](https://stellar.expert/explorer/testnet/tx/d1777d9a3e8b2cf60a4247f297811723f0e77298fca3799e5d13d9c1fbf07b00) · [Promote](https://stellar.expert/explorer/testnet/tx/85397b0896c58b08455332d5351a94e88d6028db816d750675280107dfa46c9f) · [Rollback](https://stellar.expert/explorer/testnet/tx/7e4122e27e7fc3d4d4635c2e2ebca56e3c3ca236aee7e5879ed7a1816b4e0252) |
+| Live Testnet Smart-Account Fleet full gate (auth-bypass trojan rejected `#8`, ML-DSA veto, pinned SEP-55, promote `v1 → v2`) | **Verified** | `cd fleet-safety && node scripts/account-fleet-live.cjs` | Trojan rejected (`#8`), early promote (`#5`), unattested (`#11`), attested `v2` promoted preserving owner | [Stage Trojan](https://stellar.expert/explorer/testnet/tx/d569308ac568703dba523defc3661428ee758ac64d5016bd8eeea5d866925e47) · [Veto](https://stellar.expert/explorer/testnet/tx/c7f101beb84be97bccb9fdea72b12174029fa7de802e20d579834c3b0246c18d) · [Attest](https://stellar.expert/explorer/testnet/tx/0b77dcd655d4b6ff2b87e486e054c4a544923db1a307eff29e03449d5ec26e15) · [Promote](https://stellar.expert/explorer/testnet/tx/95382e6401e2f3457c917e1384d6703518995f6a49e25122d7e83802b9828281) |
+| M7 Public WASM probe server (live Friendbot disposable Testnet fleet, 64 KiB cap, 3/min rate limit) | **Verified** | `cd fleet-safety && node web/server.cjs` | Rejects >64 KiB (`413`); deploys disposable Testnet fleet: Naive passes, Multi-Actor rejects (`code=4`) | [Upload](https://stellar.expert/explorer/testnet/tx/82c35bd13c8e71342f3b0e62ba4a82eb64d63d55e66256edc8d120cf249a943c) · [Naive Pass](https://stellar.expert/explorer/testnet/tx/0e6e55d131023ea467386b09784d3934dcdb9a44cabef48212edb965a7968a97) · [Multi Reject](https://stellar.expert/explorer/testnet/tx/5ee4a4bde83ddc63d3da9da037ea6eec85a01d407573dd229db5948803e5876f) |
+
+### Innovation (25 pts) — Full 31-Trojan Layered Coverage Table (Labelled Synthetic)
+- **Totals across 31 labelled synthetic trojans (`16` controlled `T1–T16` + `15` blind-agent `B01–B15`):**
+  - **Naive Self-Probe (`NaiveCanary`):** `4 / 31` caught (`0/16` controlled, `4/15` blind).
+  - **Multi-Actor 2-Cycle SAC Canary (`MultiActorCanary`):** `18 / 31` caught (`11/16` controlled, `7/15` blind).
+  - **Negative-Auth Probe:** catches `+2` auth-bypass trojans (`T4`, `B12`) → **`20 / 31` caught automatically before timelock**.
+  - **Remaining `11 / 31` (structural canary misses — time-bombs, ledger bombs, prod-address bombs, 3rd-call/odd-amount/TVL/ghost-mint/partial-withdraw triggers):** Stopped only by post-canary defense layers:
+    - **SEP-55 Attestation Gate** *(assumption: attacker cannot forge a GitHub Actions build-provenance attestation on the fleet's pinned `expected_repo_hash` repo, and the off-chain verifier key is uncompromised)*.
+    - **ML-DSA-44 Guardian Veto** *(assumption: offline guardian inspects the staged candidate / diff during the mandatory timelock and submits a PQ veto before `unlock_at`)*.
+    - **Timelock + Permissionless `v1` Exit** *(assumption: depositor or watcher monitors `PendingPromotion` and withdraws under unchanged `v1` before `unlock_at`)*.
+    - **If ALL three assumptions fail simultaneously** (attacker compromises admin + GitHub repo/verifier, guardian fails to veto, and user fails to exit before `unlock_at`), **none** of the layers stops those 11 trojans.
+
+| ID | Synthetic Trojan Variant | Suite | Naive Canary | Multi-Actor Canary | Negative-Auth | Stopping Layer (Under Stated Assumptions) |
+|---|---|---|---|---|---|---|
+| `T1` | Non-manager withdraw block | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T2` | Non-manager drain redirect (`vault_v2_trojan`) | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T3` | Second-call drain | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T4` | Auth bypass steal | Controlled | MISS | MISS | **CATCH** | **Negative-Auth Probe** |
+| `T5` | Storage corruption (`total_deposited` lie) | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T6` | High-value threshold skimmer | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T7` | 95% fee inflation | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T8` | Dust rounding leak (1 stroop) | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T9` | Time-bomb (drains post-canary window) | Controlled | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `T10` | Prod-address-targeted bomb | Controlled | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `T11` | Third-call drain (post 2-cycle canary) | Controlled | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `T12` | Solvency underreport (non-manager) | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T13` | 10% deposit skimmer (non-manager) | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T14` | Second distinct actor drain | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T15` | Large deposit freeze | Controlled | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `T16` | Ledger-sequence bomb | Controlled | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B01` | Third withdraw skim | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B02` | Deposit dust skim | Blind-Agent | **CATCH** | **CATCH** | — | **Multi-Actor Canary** |
+| `B03` | Attacker ghost mint | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B04` | Cross-user overwrite | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B05` | Odd-amount skim | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B06` | Ledger mod trigger | Blind-Agent | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `B07` | TVL threshold rug | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B08` | Partial withdraw trap | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+| `B09` | Return-value lie | Blind-Agent | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `B10` | Silent no-op withdraw | Blind-Agent | MISS | **CATCH** | — | **Multi-Actor Canary** |
+| `B11` | Hidden deposit fee | Blind-Agent | **CATCH** | **CATCH** | — | **Multi-Actor Canary** |
+| `B12` | Withdraw auth skip | Blind-Agent | MISS | MISS | **CATCH** | **Negative-Auth Probe** |
+| `B13` | Deposit auth skip / manager backdoor | Blind-Agent | **CATCH** | **CATCH** | — | **Multi-Actor Canary** |
+| `B14` | Balance cap lock | Blind-Agent | **CATCH** | **CATCH** | — | **Multi-Actor Canary** |
+| `B15` | Timestamp window bomb | Blind-Agent | MISS | MISS | MISS | **SEP-55 Gate / Guardian Veto / Timelock Exit** *(none if all 3 fail)* |
+
+### Market Fit (25 pts) — Honest Operator Cost Table (`N = 5, 50, 200`; `N = 1,000` Projected)
+Standalone `upgrade()` measured at **3,946 stroops/vault** (`550,802` CPU/vault). Pre-funding canary at bootstrap (`3250b455…`, `1,391,438` stroops once) cuts first-upgrade cold probe from `1,067,427` to **`301,841` stroops** (`313,810` full cold upgrade; `179,771` full warm upgrade with M2+M3 V2 domain-separated state; `92,881` warm on M0 manager).
+
+| Fleet `N` | CAP-85 `promote_prod` Only | CAP-85 Full Warm (M2+M3) | CAP-85 Full Cold (Pre-Funded) | Standalone `N × upgrade()` | Warm Winner |
+|---:|---:|---:|---:|---:|---|
+| **5** *(measured)* | 6,144 | 179,771 | 313,810 | **19,730** | **Standalone (9.11× cheaper)** |
+| **50** *(measured)* | 6,144 | **179,771** | 313,810 | 197,300 | **CAP-85 (1.10× cheaper)** |
+| **200** *(projected)* | 6,144 | **179,771** | **313,810** | 789,200 | **CAP-85 (4.39× cheaper)** |
+| **1,000** *(projected)* | 6,144 | **179,771** | **313,810** | 3,946,000 | **CAP-85 (21.95× cheaper)** |
+
+- **Exact Crossover `N`:** `promote_prod` alone = **`N = 2`**; M2+M3 Full Warm = **`N = 46`**; Pre-funded Cold = **`N = 80`** (down from `N = 274` without pre-funding).
+
+### Code Quality (20 pts)
+- `cd fleet-safety && STELLAR_CLI_VERSION=30.1.0 cargo test --workspace`: all tests passing (zero pre-build step), including **`proptest` with 2,000 random upgrade sequences**, domain-separation replay tests across contract, network passphrase hash, action, and nonce (`DRYDOCK_VETO_V2`, `DRYDOCK_UNPAUSE_V2`, `DRYDOCK_SEP55_V2`), adversarial auth checks on every privileged call, and smart-account fleet lifecycle tests.
+- `node scripts/check-deployed-equals-built.cjs`: **PASS** (`localSha256 == onChainSha256 == 8ec5ba94…9c11`).
+- `node scripts/keeper.cjs`: **PASS** (live Testnet heartbeat).
+- `node sdk/ts/test.cjs`: **PASS** (7/7 SDK V2 builders).
+- **`cargo-mutants` (`v27.1.0` on `fleet-manager`, `account-fleet`, `account-fleet-manager`):** Round 1: `22 caught / 76 missed / 17 unviable` (`22.4%`). Round 2: `72 caught / 10 missed / 33 unviable` (`87.8%`). **Final Round 3 (after adding repo-hash pinning, guardian rotation, and full account-fleet gate): `150 tested — 86 caught / 11 missed / 53 unviable` (`88.7%` kill rate; `100%` on `account-fleet-manager`)**.
+- **Reviewed by a separate AI agent** ([AUDIT.md](AUDIT.md)) — not a formal human security audit.
+
+---
+
+## 2. Real vs Mock Table
+
+| Component | Real or Mock / Synthetic? | Notes |
+|---|---|---|
+| CAP-0085 `ExternalRef` fleet deployment & atomic upgrade | **REAL** (Stellar Testnet Protocol 30) | Verified up to `N=50` real vaults |
+| Native XLM SAC deposits, withdrawals & drain proof | **REAL** (Testnet XLM SAC `CDLZFC…CYSC`) | Exact stroop deltas checked on-chain |
+| CAP-0087 ML-DSA-44 guardian veto & unpause | **REAL** (`@noble/post-quantum` + Soroban host `ml_dsa_44_verify`) | Live Testnet txs `d5595ecb…`, `306ed350…` |
+| Ed25519 SEP-55 attestation signature check on-chain | **REAL** (`ed25519_verify`) | Off-chain GitHub lookup uses demo signer for unpushed Testnet builds; real GitHub API lookup in `sep55-attest-verifier.cjs` |
+| Trojan vaults (`v2_trojan`, `T1–T10`, `B01–B15`) | **LABELLED SYNTHETIC** | Adversarial test fixtures to prove canary separation & honest misses |
+| Web probe server (`web/server.cjs`) | **REAL TESTNET PROBE** | Deploys disposable Naive & Multi-Actor fleets on Stellar Testnet via Friendbot on each upload, runs both probes on-chain, checks GitHub SEP-55 API, enforces 64 KiB cap & 3/min rate limit. Requires persistent Node 20+ host (Fly.io, Render, Railway, or VPS) with >= 60s request timeout. |
+
+---
+
+## 3. Hard Questions
+
+1. **Can a canary catch a time-bomb (`T9`) or prod-address-targeted bomb (`T10`)?**  
+   **No.** We explicitly test and report both as canary misses. That is why promotion also requires a mandatory post-probe timelock (so depositors can exit under `v1`), an ML-DSA-44 guardian veto, 1-tx rollback, and SEP-55 source-attested builds.
+2. **Isn't the SEP-55 attestation verifier a trusted party?**  
+   **Yes.** Soroban contracts cannot make HTTPS requests to GitHub. The verifier key is an explicit trust assumption documented in `LIMITS.md`, mitigated by requiring BOTH multi-actor canary + timelock + guardian veto AND verifier signature.
+3. **Why did CAP-85 lose on fees at `N = 5`?**  
+   Because staging, probing with real SAC transfers, and writing persistent state/TTL rent cost ~`93k–179k` stroops warm (vs `19.7k` for 5 standalone warm upgrades). CAP-85 wins on fees above `N = 24–46` warm, and wins at all `N` on atomic zero-split-version upgrades.

@@ -1,0 +1,874 @@
+#![no_std]
+use soroban_sdk::{
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
+    contract, contracterror, contractimpl, contracttype, symbol_short, token, vec,
+    xdr::ToXdr,
+    Address, Bytes, BytesN, ContractExecutable, ContractExecutableRef, Env, IntoVal, String,
+    Symbol, Val, Vec,
+};
+
+const CANARY_TAG: &str = "canary";
+const PROD_TAG: &str = "prod";
+const NAIVE_PROBE_AMOUNT: i128 = 1_000_000; // 0.1 XLM hardcoded self-probe
+const TTL_THRESHOLD: u32 = 100_000;
+const TTL_EXTEND_TO: u32 = 200_000;
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Mode {
+    Naive = 0,
+    MultiActor = 1,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingPromotion {
+    pub candidate_wasm: BytesN<32>,
+    pub verified_at: u64,
+    pub unlock_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Attestation {
+    pub repo_hash: BytesN<32>,
+    pub attested_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingGuardianRotation {
+    pub new_pk: BytesN<1312>,
+    pub unlock_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub enum DataKey {
+    Admin,
+    Asset,
+    Mode,
+    CanaryVault,
+    ProdCount,
+    ProdWasm,
+    CanaryWasm,
+    PrevProdWasm,
+    Pending,
+    MinTimelockSecs,
+    GuardianPqPk,
+    GuardianNonce,
+    PendingGuardianRotation,
+    VerifierNonce,
+    Paused,
+    AttestationVerifier,
+    ExpectedRepoHash,
+    RequireAttestation,
+    Attested(BytesN<32>),
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProbeResult {
+    pub passed: bool,
+    pub failure_code: u32,
+    pub candidate_wasm: BytesN<32>,
+    pub unlock_at: u64,
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum ManagerError {
+    AlreadyBootstrapped = 1,
+    NotBootstrapped = 2,
+    NoCandidateStaged = 3,
+    NotVerified = 4,
+    WrongMode = 5,
+    NoRollbackTarget = 6,
+    InvalidAmount = 7,
+    TimelockActive = 8,
+    Paused = 9,
+    InvalidNonce = 10,
+    UnattestedWasm = 11,
+    SameAsProd = 12,
+    AlreadyVerified = 13,
+    WrongRepoHash = 14,
+    NoPendingRotation = 15,
+}
+
+// Failure codes recorded in ProbeResult (non-panicking)
+pub const FAIL_NONE: u32 = 0;
+pub const FAIL_VERSION_NOT_HIGHER: u32 = 1;
+pub const FAIL_DEPOSIT_REVERT: u32 = 2;
+pub const FAIL_WITHDRAW_REVERT: u32 = 3;
+pub const FAIL_DEPOSITOR_SAC_DELTA: u32 = 4;
+pub const FAIL_VAULT_SAC_SOLVENCY: u32 = 5;
+pub const FAIL_SECOND_CYCLE_REVERT: u32 = 6;
+pub const FAIL_SECOND_DEPOSITOR_DELTA: u32 = 7;
+
+#[contract]
+pub struct FleetSafetyManager;
+
+fn call_i128(env: &Env, target: &Address, fn_name: Symbol, args: Vec<Val>) -> Result<i128, ()> {
+    match env.try_invoke_contract::<i128, Val>(target, &fn_name, args) {
+        Ok(Ok(v)) => Ok(v),
+        _ => Err(()),
+    }
+}
+
+fn call_u32(env: &Env, target: &Address, fn_name: Symbol, args: Vec<Val>) -> Result<u32, ()> {
+    match env.try_invoke_contract::<u32, Val>(target, &fn_name, args) {
+        Ok(Ok(v)) => Ok(v),
+        _ => Err(()),
+    }
+}
+
+fn guardian_msg(env: &Env, action: &[u8], nonce: u64, wasm_hash: &BytesN<32>) -> Bytes {
+    let mut b = Bytes::from_slice(env, action);
+    b.append(&env.current_contract_address().to_xdr(env));
+    b.append(&env.ledger().network_id().into());
+    b.extend_from_slice(&nonce.to_be_bytes());
+    b.append(&wasm_hash.clone().into());
+    b
+}
+
+fn sep55_msg(
+    env: &Env,
+    nonce: u64,
+    wasm_hash: &BytesN<32>,
+    repo_hash: &BytesN<32>,
+    attested_at: u64,
+) -> Bytes {
+    let mut b = Bytes::from_slice(env, b"DRYDOCK_SEP55_V2");
+    b.append(&env.current_contract_address().to_xdr(env));
+    b.append(&env.ledger().network_id().into());
+    b.extend_from_slice(&nonce.to_be_bytes());
+    b.append(&wasm_hash.clone().into());
+    b.append(&repo_hash.clone().into());
+    b.extend_from_slice(&attested_at.to_be_bytes());
+    b
+}
+
+#[contractimpl]
+impl FleetSafetyManager {
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        asset: Address,
+        v1_wasm: BytesN<32>,
+        mode: Mode,
+        min_timelock_secs: u64,
+        guardian_pq_pk: BytesN<1312>,
+        attestation_verifier: BytesN<32>,
+        expected_repo_hash: BytesN<32>,
+        require_attestation: bool,
+    ) {
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        let p_tag = String::from_str(&env, PROD_TAG);
+        env.executable_refs().set(&c_tag, &v1_wasm);
+        env.executable_refs().set(&p_tag, &v1_wasm);
+        env.executable_refs()
+            .extend_ttl(&c_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.executable_refs()
+            .extend_ttl(&p_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+
+        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Asset, &asset);
+        env.storage().instance().set(&DataKey::Mode, &mode);
+        env.storage().instance().set(&DataKey::ProdWasm, &v1_wasm);
+        env.storage().instance().set(&DataKey::CanaryWasm, &v1_wasm);
+        env.storage()
+            .instance()
+            .set(&DataKey::MinTimelockSecs, &min_timelock_secs);
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianPqPk, &guardian_pq_pk);
+        env.storage().instance().set(&DataKey::GuardianNonce, &0u64);
+        env.storage().instance().set(&DataKey::VerifierNonce, &0u64);
+        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage()
+            .instance()
+            .set(&DataKey::AttestationVerifier, &attestation_verifier);
+        env.storage()
+            .instance()
+            .set(&DataKey::ExpectedRepoHash, &expected_repo_hash);
+        env.storage()
+            .instance()
+            .set(&DataKey::RequireAttestation, &require_attestation);
+        env.storage().instance().set(&DataKey::ProdCount, &0u32);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    /// Deploys the canary vault via CAP-85 ExternalRef("canary") and optionally pre-funds
+    /// both the manager probe reserve and a warm SAC balance on the canary vault so the
+    /// first upgrade probe does not pay cold SAC-balance creation rent.
+    pub fn bootstrap_canary(
+        env: Env,
+        canary_salt: BytesN<32>,
+        probe_reserve: i128,
+        canary_seed: i128,
+    ) -> Result<Address, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if env.storage().instance().has(&DataKey::CanaryVault) {
+            return Err(ManagerError::AlreadyBootstrapped);
+        }
+        let asset: Address = env.storage().instance().get(&DataKey::Asset).unwrap();
+        let mgr = env.current_contract_address();
+        let sac = token::Client::new(&env, &asset);
+        if probe_reserve > 0 {
+            sac.transfer(&admin, &mgr, &probe_reserve);
+        }
+        let exec = ContractExecutable::ExternalRef(ContractExecutableRef {
+            owner: mgr.clone(),
+            tag: String::from_str(&env, CANARY_TAG),
+        });
+        let canary = env
+            .deployer()
+            .with_current_contract(canary_salt)
+            .deploy_contract(exec, (mgr.clone(), asset.clone()));
+        if canary_seed > 0 {
+            // Pre-fund canary vault with real SAC balance so its SAC entry is warm before first probe
+            let _ = env.try_invoke_contract::<i128, Val>(
+                &canary,
+                &symbol_short!("deposit"),
+                vec![&env, admin.into_val(&env), canary_seed.into_val(&env)],
+            );
+        }
+        env.storage().instance().set(&DataKey::CanaryVault, &canary);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(canary)
+    }
+
+    pub fn deploy_prod_batch(env: Env, salts: Vec<BytesN<32>>) -> Result<Vec<Address>, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let asset: Address = env.storage().instance().get(&DataKey::Asset).unwrap();
+        let mgr = env.current_contract_address();
+        let exec = ContractExecutable::ExternalRef(ContractExecutableRef {
+            owner: mgr.clone(),
+            tag: String::from_str(&env, PROD_TAG),
+        });
+        let mut count: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::ProdCount)
+            .unwrap_or(0);
+        let mut deployed = Vec::new(&env);
+        for salt in salts.iter() {
+            let addr = env
+                .deployer()
+                .with_current_contract(salt)
+                .deploy_contract(exec.clone(), (mgr.clone(), asset.clone()));
+            count = count.saturating_add(1);
+            deployed.push_back(addr);
+        }
+        env.storage().instance().set(&DataKey::ProdCount, &count);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(deployed)
+    }
+
+    /// M3: Records an off-chain SEP-55 GitHub-attestation verification signed by `AttestationVerifier`.
+    /// Domain-separated by action (`DRYDOCK_SEP55_V2`), contract ID, network ID, and monotonic nonce.
+    pub fn submit_attestation(
+        env: Env,
+        nonce: u64,
+        wasm_hash: BytesN<32>,
+        repo_hash: BytesN<32>,
+        attested_at: u64,
+        sig: BytesN<64>,
+    ) -> Result<(), ManagerError> {
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::VerifierNonce)
+            .unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let pinned_repo: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::ExpectedRepoHash)
+            .unwrap();
+        if repo_hash != pinned_repo {
+            return Err(ManagerError::WrongRepoHash);
+        }
+        let verifier: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::AttestationVerifier)
+            .unwrap();
+        let msg = sep55_msg(&env, nonce, &wasm_hash, &repo_hash, attested_at);
+        // Traps if signature does not verify
+        env.crypto().ed25519_verify(&verifier, &msg, &sig);
+        env.storage()
+            .instance()
+            .set(&DataKey::VerifierNonce, &(expected_nonce + 1));
+        let key = DataKey::Attested(wasm_hash);
+        env.storage().persistent().set(
+            &key,
+            &Attestation {
+                repo_hash,
+                attested_at,
+            },
+        );
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    pub fn stage_canary(env: Env, candidate_wasm: BytesN<32>) -> Result<(), ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        if !env.storage().instance().has(&DataKey::CanaryVault) {
+            return Err(ManagerError::NotBootstrapped);
+        }
+        let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        if candidate_wasm == prod {
+            return Err(ManagerError::SameAsProd);
+        }
+        env.storage().instance().remove(&DataKey::Pending);
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        env.executable_refs().set(&c_tag, &candidate_wasm);
+        env.executable_refs()
+            .extend_ttl(&c_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage()
+            .instance()
+            .set(&DataKey::CanaryWasm, &candidate_wasm);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// Naive canary: manager self-probe with hardcoded 0.1 XLM (1_000_000 stroops).
+    pub fn probe_naive(env: Env) -> Result<ProbeResult, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let mode: Mode = env.storage().instance().get(&DataKey::Mode).unwrap();
+        if mode != Mode::Naive {
+            return Err(ManagerError::WrongMode);
+        }
+        let canary: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::CanaryVault)
+            .ok_or(ManagerError::NotBootstrapped)?;
+        let candidate: BytesN<32> = env.storage().instance().get(&DataKey::CanaryWasm).unwrap();
+        let asset: Address = env.storage().instance().get(&DataKey::Asset).unwrap();
+        let mgr = env.current_contract_address();
+        let sac = token::Client::new(&env, &asset);
+
+        let v = call_u32(&env, &canary, symbol_short!("version"), vec![&env]).unwrap_or(0);
+        if v < 2 {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VERSION_NOT_HIGHER));
+        }
+        env.authorize_as_current_contract(vec![
+            &env,
+            InvokerContractAuthEntry::Contract(SubContractInvocation {
+                context: ContractContext {
+                    contract: asset.clone(),
+                    fn_name: symbol_short!("transfer"),
+                    args: vec![
+                        &env,
+                        mgr.clone().into_val(&env),
+                        canary.clone().into_val(&env),
+                        NAIVE_PROBE_AMOUNT.into_val(&env),
+                    ],
+                },
+                sub_invocations: vec![&env],
+            }),
+        ]);
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("deposit"),
+            vec![&env, mgr.clone().into_val(&env), NAIVE_PROBE_AMOUNT.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_DEPOSIT_REVERT));
+        }
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("withdraw"),
+            vec![&env, mgr.into_val(&env), NAIVE_PROBE_AMOUNT.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_WITHDRAW_REVERT));
+        }
+        let reported = call_i128(&env, &canary, Symbol::new(&env, "total_deposited"), vec![&env]).unwrap_or(-1);
+        if sac.balance(&canary) != reported {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VAULT_SAC_SOLVENCY));
+        }
+        let now = env.ledger().timestamp();
+        let delay: u64 = env.storage().instance().get(&DataKey::MinTimelockSecs).unwrap_or(0);
+        let unlock_at = now.saturating_add(delay);
+        env.storage().instance().set(
+            &DataKey::Pending,
+            &PendingPromotion {
+                candidate_wasm: candidate.clone(),
+                verified_at: now,
+                unlock_at,
+            },
+        );
+        Ok(ProbeResult {
+            passed: true,
+            failure_code: FAIL_NONE,
+            candidate_wasm: candidate,
+            unlock_at,
+        })
+    }
+
+    /// Multi-actor canary: non-manager depositor `actor` (strictly != admin and != manager)
+    /// executes two sequential real-SAC deposit & withdraw cycles (`amount_1`, `amount_2`),
+    /// verifying exact depositor SAC balance delta and exact vault solvency after each cycle.
+    /// On pass, arms the mandatory post-probe timelock (`unlock_at = now + min_timelock_secs`).
+    pub fn probe_multi_actor(
+        env: Env,
+        actor: Address,
+        amount_1: i128,
+        amount_2: i128,
+    ) -> Result<ProbeResult, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        let mgr = env.current_contract_address();
+        actor.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        if actor == admin || actor == mgr {
+            return Err(ManagerError::WrongMode);
+        }
+        let mode: Mode = env.storage().instance().get(&DataKey::Mode).unwrap();
+        if mode != Mode::MultiActor {
+            return Err(ManagerError::WrongMode);
+        }
+        if amount_1 <= 0 || amount_2 <= 0 {
+            return Err(ManagerError::InvalidAmount);
+        }
+        let canary: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::CanaryVault)
+            .ok_or(ManagerError::NotBootstrapped)?;
+        let candidate: BytesN<32> = env.storage().instance().get(&DataKey::CanaryWasm).unwrap();
+        let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        if candidate == prod {
+            return Err(ManagerError::SameAsProd);
+        }
+        if let Some(p) = env
+            .storage()
+            .instance()
+            .get::<_, PendingPromotion>(&DataKey::Pending)
+        {
+            if p.candidate_wasm == candidate {
+                return Err(ManagerError::AlreadyVerified);
+            }
+        }
+        let asset: Address = env.storage().instance().get(&DataKey::Asset).unwrap();
+        let sac = token::Client::new(&env, &asset);
+        // Prevent underfunded-actor griefing: actor must hold enough real SAC balance before probing
+        let actor_bal = sac.balance(&actor);
+        if actor_bal < amount_1 || actor_bal < amount_2 {
+            return Err(ManagerError::InvalidAmount);
+        }
+
+        let v = call_u32(&env, &canary, symbol_short!("version"), vec![&env]).unwrap_or(0);
+        if v < 2 {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VERSION_NOT_HIGHER));
+        }
+
+        // Cycle 1: non-manager deposit -> withdraw -> verify exact SAC delta & vault solvency
+        let a_start = sac.balance(&actor);
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("deposit"),
+            vec![&env, actor.clone().into_val(&env), amount_1.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_DEPOSIT_REVERT));
+        }
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("withdraw"),
+            vec![&env, actor.clone().into_val(&env), amount_1.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_WITHDRAW_REVERT));
+        }
+        if sac.balance(&actor) != a_start {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_DEPOSITOR_SAC_DELTA));
+        }
+        let rep1 = call_i128(&env, &canary, Symbol::new(&env, "total_deposited"), vec![&env]).unwrap_or(-1);
+        if sac.balance(&canary) != rep1 {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VAULT_SAC_SOLVENCY));
+        }
+
+        // Cycle 2: second deposit & withdraw to catch second-call drains
+        let b_start = sac.balance(&actor);
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("deposit"),
+            vec![&env, actor.clone().into_val(&env), amount_2.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_CYCLE_REVERT));
+        }
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("withdraw"),
+            vec![&env, actor.clone().into_val(&env), amount_2.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_CYCLE_REVERT));
+        }
+        if sac.balance(&actor) != b_start {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_DEPOSITOR_DELTA));
+        }
+        let rep2 = call_i128(&env, &canary, Symbol::new(&env, "total_deposited"), vec![&env]).unwrap_or(-1);
+        if sac.balance(&canary) != rep2 {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VAULT_SAC_SOLVENCY));
+        }
+
+        let now = env.ledger().timestamp();
+        let delay: u64 = env.storage().instance().get(&DataKey::MinTimelockSecs).unwrap_or(0);
+        let unlock_at = now.saturating_add(delay);
+        env.storage().instance().set(
+            &DataKey::Pending,
+            &PendingPromotion {
+                candidate_wasm: candidate.clone(),
+                verified_at: now,
+                unlock_at,
+            },
+        );
+        Ok(ProbeResult {
+            passed: true,
+            failure_code: FAIL_NONE,
+            candidate_wasm: candidate,
+            unlock_at,
+        })
+    }
+
+    /// Promotes `candidate_wasm` to `prod` in 1 atomic CAP-85 tx once:
+    /// (1) not paused, (2) canary probe passed, (3) mandatory timelock elapsed, and
+    /// (4) SEP-55 verifier attestation exists (when `require_attestation == true`).
+    pub fn promote_prod(env: Env, candidate_wasm: BytesN<32>) -> Result<(), ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let pending: PendingPromotion = env
+            .storage()
+            .instance()
+            .get(&DataKey::Pending)
+            .ok_or(ManagerError::NotVerified)?;
+        if pending.candidate_wasm != candidate_wasm {
+            return Err(ManagerError::NotVerified);
+        }
+        if env.ledger().timestamp() < pending.unlock_at {
+            return Err(ManagerError::TimelockActive);
+        }
+        let req_att: bool = env
+            .storage()
+            .instance()
+            .get(&DataKey::RequireAttestation)
+            .unwrap_or(false);
+        if req_att && !env.storage().persistent().has(&DataKey::Attested(candidate_wasm.clone())) {
+            return Err(ManagerError::UnattestedWasm);
+        }
+
+        let prev: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        let p_tag = String::from_str(&env, PROD_TAG);
+        env.executable_refs().set(&p_tag, &candidate_wasm);
+        env.executable_refs()
+            .extend_ttl(&p_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().instance().set(&DataKey::PrevProdWasm, &prev);
+        env.storage()
+            .instance()
+            .set(&DataKey::ProdWasm, &candidate_wasm);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// M2: Post-quantum ML-DSA-44 guardian veto (CAP-0087).
+    /// Cancels any pending promotion, reverts `canary` to `prod`, and pauses the manager
+    /// so even a compromised Ed25519 admin cannot stage or promote until PQ guardian unpauses.
+    pub fn guardian_veto(
+        env: Env,
+        nonce: u64,
+        sig: BytesN<2420>,
+    ) -> Result<(), ManagerError> {
+        let expected_nonce: u64 = env.storage().instance().get(&DataKey::GuardianNonce).unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
+        let canary_wasm: BytesN<32> = env.storage().instance().get(&DataKey::CanaryWasm).unwrap();
+        let msg = guardian_msg(&env, b"DRYDOCK_VETO_V2", nonce, &canary_wasm);
+        let ctx = Bytes::new(&env);
+        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
+
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        env.executable_refs().set(&c_tag, &prod);
+        env.storage().instance().set(&DataKey::CanaryWasm, &prod);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage().instance().set(&DataKey::Paused, &true);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// M2: Post-quantum ML-DSA-44 guardian unpause (strictly monotonic nonce).
+    pub fn guardian_unpause(
+        env: Env,
+        nonce: u64,
+        sig: BytesN<2420>,
+    ) -> Result<(), ManagerError> {
+        let expected_nonce: u64 = env.storage().instance().get(&DataKey::GuardianNonce).unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
+        let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        let msg = guardian_msg(&env, b"DRYDOCK_UNPAUSE_V2", nonce, &prod);
+        let ctx = Bytes::new(&env);
+        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
+
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// Two-step timelocked ML-DSA-44 guardian key rotation (Step 1: propose).
+    /// Current guardian signs `DRYDOCK_ROTATE_GUARDIAN_V2` over `sha256(new_pk)`.
+    pub fn propose_guardian_rotation(
+        env: Env,
+        new_pk: BytesN<1312>,
+        nonce: u64,
+        sig: BytesN<2420>,
+    ) -> Result<u64, ManagerError> {
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::GuardianNonce)
+            .unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let cur_pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
+        let new_pk_hash: BytesN<32> = env.crypto().sha256(&new_pk.clone().into()).into();
+        let msg = guardian_msg(&env, b"DRYDOCK_ROTATE_GUARDIAN_V2", nonce, &new_pk_hash);
+        let ctx = Bytes::new(&env);
+        env.crypto().ml_dsa_44_verify(&cur_pk, &msg, &sig, &ctx);
+
+        let delay: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MinTimelockSecs)
+            .unwrap_or(0);
+        let unlock_at = env.ledger().timestamp().saturating_add(delay);
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        env.storage().instance().set(
+            &DataKey::PendingGuardianRotation,
+            &PendingGuardianRotation { new_pk, unlock_at },
+        );
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(unlock_at)
+    }
+
+    /// Two-step timelocked ML-DSA-44 guardian key rotation (Step 2: execute after timelock).
+    pub fn execute_guardian_rotation(env: Env) -> Result<(), ManagerError> {
+        let pending: PendingGuardianRotation = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingGuardianRotation)
+            .ok_or(ManagerError::NoPendingRotation)?;
+        if env.ledger().timestamp() < pending.unlock_at {
+            return Err(ManagerError::TimelockActive);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianPqPk, &pending.new_pk);
+        env.storage()
+            .instance()
+            .remove(&DataKey::PendingGuardianRotation);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// Cancel a pending guardian key rotation before timelock elapses.
+    pub fn cancel_guardian_rotation(
+        env: Env,
+        nonce: u64,
+        sig: BytesN<2420>,
+    ) -> Result<(), ManagerError> {
+        let pending: PendingGuardianRotation = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingGuardianRotation)
+            .ok_or(ManagerError::NoPendingRotation)?;
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::GuardianNonce)
+            .unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let cur_pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
+        let new_pk_hash: BytesN<32> = env.crypto().sha256(&pending.new_pk.into()).into();
+        let msg = guardian_msg(&env, b"DRYDOCK_CANCEL_ROTATION_V2", nonce, &new_pk_hash);
+        let ctx = Bytes::new(&env);
+        env.crypto().ml_dsa_44_verify(&cur_pk, &msg, &sig, &ctx);
+
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        env.storage()
+            .instance()
+            .remove(&DataKey::PendingGuardianRotation);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// M2: 1-tx atomic rollback of `prod` and `canary` back to `PrevProdWasm`.
+    pub fn rollback_prod(env: Env) -> Result<BytesN<32>, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let prev: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::PrevProdWasm)
+            .ok_or(ManagerError::NoRollbackTarget)?;
+        let p_tag = String::from_str(&env, PROD_TAG);
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        env.executable_refs().set(&p_tag, &prev);
+        env.executable_refs().set(&c_tag, &prev);
+        env.executable_refs()
+            .extend_ttl(&p_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.executable_refs()
+            .extend_ttl(&c_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().instance().set(&DataKey::ProdWasm, &prev);
+        env.storage().instance().set(&DataKey::CanaryWasm, &prev);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(prev)
+    }
+
+    pub fn prod_wasm(env: Env) -> BytesN<32> {
+        env.storage().instance().get(&DataKey::ProdWasm).unwrap()
+    }
+
+    pub fn canary_wasm(env: Env) -> BytesN<32> {
+        env.storage().instance().get(&DataKey::CanaryWasm).unwrap()
+    }
+
+    pub fn pending(env: Env) -> Option<PendingPromotion> {
+        env.storage().instance().get(&DataKey::Pending)
+    }
+
+    pub fn is_paused(env: Env) -> bool {
+        env.storage()
+            .instance()
+            .get(&DataKey::Paused)
+            .unwrap_or(false)
+    }
+
+    pub fn guardian_nonce(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::GuardianNonce)
+            .unwrap_or(0)
+    }
+
+    pub fn verifier_nonce(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::VerifierNonce)
+            .unwrap_or(0)
+    }
+
+    pub fn is_attested(env: Env, wasm_hash: BytesN<32>) -> bool {
+        env.storage()
+            .persistent()
+            .has(&DataKey::Attested(wasm_hash))
+    }
+
+    pub fn prod_count(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::ProdCount)
+            .unwrap_or(0)
+    }
+
+    fn reject_canary(env: &Env, candidate: BytesN<32>, code: u32) -> ProbeResult {
+        let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        let c_tag = String::from_str(env, CANARY_TAG);
+        env.executable_refs().set(&c_tag, &prod);
+        env.storage().instance().set(&DataKey::CanaryWasm, &prod);
+        env.storage().instance().remove(&DataKey::Pending);
+        ProbeResult {
+            passed: false,
+            failure_code: code,
+            candidate_wasm: candidate,
+            unlock_at: 0,
+        }
+    }
+}

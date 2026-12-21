@@ -1,0 +1,237 @@
+{
+  "checkedAt": "2026-12-21T18:55:58.486Z",
+  "network": "Test SDF Network ; September 2015",
+  "xlmSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "wasms": {
+    "v1": {
+      "hash": "9313910d6810c469c6f9b0bd0396a77f136f9768acd80122cd285bd2427b6d26",
+      "bytes": 27157,
+      "tx": "2abbf135d9cc383a0d0966031ac7851ec53a5253549ba61ab9db3c944f1afe80",
+      "fee": 68005
+    },
+    "v2_good": {
+      "hash": "447565c57a0132a7c38c97db0525859e3db2526b2360b1b202b56aa7f7db6bc5",
+      "bytes": 27472,
+      "tx": "3db4ed5e2b2ea6c3dd72540626618160f2d92fd28e7cce32cd16af4130265e8b",
+      "fee": 68769
+    },
+    "v2_trojan": {
+      "hash": "789cf3835581135cac9252bfa7d58e2f51cbf20da78d32c798a1d74c252f1b63",
+      "bytes": 28173,
+      "tx": "a63c8e9daf3048cb268aa908ca5a6e58b8e05b915226c5a50967439adecb1151",
+      "fee": 70487
+    },
+    "manager": {
+      "hash": "ba8c193f097aaa6ad41c481a37ce374ac51b7931891cf03e71fd836082a6a23b",
+      "bytes": 50947,
+      "tx": "4c1d4a98b22e86be63b9d578a3d4214b7ca6adc3f928b876e80582e6955c7728",
+      "fee": 126109
+    }
+  },
+  "trojanSeparation": {
+    "naive": {
+      "managerId": "CDWA3OELVIPZGJY3ZWZPBWOFL6ZBZJAV6AV6ADAF2GMPVCRR25LPIZNG",
+      "prodVaultId": "CBGJLD6ULDZTPB34V6S66EU55NRYPGRWJ3TKOAJCSIFNWFYHYSWFZQYK",
+      "stageTx": "953c1b4e9e3bd354ae2ce1a309623d8ced2c9a97d8a893d4ef8b97d58324cc2f",
+      "probeTx": "062a42189664dc4962174c5563255a546b2805ff94dc8bcba1bf31f6e5072d4c",
+      "probePassed": true,
+      "promoteTx": "d404a122ec1e8e4e5b3cc664cfcacca07207054c9e0c336c75aceb3830e49494",
+      "prodVersionAfterPromote": 2,
+      "victimWithdrawTx": "3999c9e3ddda2e14560c77dc8a4caa7194767a51aae23617d1c946fdfa037463",
+      "victimSacDeltaStroops": 0,
+      "managerSacDeltaStroops": 25000000,
+      "drained": true
+    },
+    "multiActor": {
+      "managerId": "CBIHVLVUHAYTPN7J3RKOKTHLQDQKA2KC52MMAHQTMBLJ3RQNI4WP2VBL",
+      "prodVaultId": "CAHSWCQD6SRBZW64YORV2NBBALUFSWGLHN3CT3G7JNPNW6VSRFJDJI3X",
+      "trojanStageTx": "ce96d8153a2b89fb1bcf25ed1c36988de061cb11093068cbaa958fccfb944794",
+      "trojanProbeTx": "fe1814d1c397d81306e9a83686e8e9426284ad4bd16e7fdd481cd4177a7eb735",
+      "trojanProbePassed": false,
+      "trojanFailureCode": 4,
+      "trojanPromoteRejected": {
+        "rejected": true,
+        "error": "HostError: Error(Contract, #4)"
+      },
+      "prodVersionAfterTrojan": 1,
+      "goodStageTx": "562065cfa13baeb8f38d2cf66a109f55e75809415987bda2427afe7b567d3b08",
+      "goodProbeTx": "4e001f13358ddf5f89c9304818ae22f7d2a7004ecc38e8d546ee7ca347353c03",
+      "goodPromoteTx": "bb281bdab1469395e964604d30d7a20a49bd773a991ebe0be80d88e8ea6a842d",
+      "prodVersionAfterGood": 2
+    }
+  },
+  "feeHonesty": {
+    "cap85ManagerId": "CCH4LELAMOEGJ72V6HIJOABSW6WI7Y7P7EUJPVHKSFNKW4AEP4R5AB2P",
+    "deployedProdCount": 50,
+    "managerDeployFee": 618507,
+    "canaryBootstrapFee": 383434,
+    "batchDeployFees": [
+      {
+        "batch": 0,
+        "count": 10,
+        "hash": "29e9791ec327d05cfedbdb2b0a29b306d226bdc66ee7b6811b5739b6a5d77fea",
+        "cpu": 9122135,
+        "fee": 3482309
+      },
+      {
+        "batch": 1,
+        "count": 10,
+        "hash": "23d124de5549e0cd63183dc7de3cbb9c90e87a854ee2cbef3fd273d903ae5653",
+        "cpu": 9154596,
+        "fee": 3482487
+      },
+      {
+        "batch": 2,
+        "count": 10,
+        "hash": "daf188ce5f93e86100b65681754019d395b1bc69b9e9064d4612e66ae92a362f",
+        "cpu": 9194702,
+        "fee": 3482666
+      },
+      {
+        "batch": 3,
+        "count": 10,
+        "hash": "ff575b7836864baf8c9d7c0105a62fc6799cffc0e93e7209d492d88bd7b8a105",
+        "cpu": 9218531,
+        "fee": 3482841
+      },
+      {
+        "batch": 4,
+        "count": 10,
+        "hash": "2819562c19b3aa35c2ca0ba5629c5fc7c2e565399e97b5c2df6876ebe0509fef",
+        "cpu": 9241893,
+        "fee": 3483016
+      }
+    ],
+    "coldUpgrade": {
+      "stageTx": "da67d767530972b02fc68f125258cbd9e6bff58220f842766f8f241ad9d7c142",
+      "stageFee": 5903,
+      "stageCpu": 918276,
+      "probeTx": "7c8a00aab9412e5e7ad000f2dc0c7e20ccaba101cc63818bd79f934ba90fe97b",
+      "probeFee": 1067427,
+      "probeCpu": 5052935,
+      "promoteTx": "34eb231782bca5656f15be436aaf734f567ff3d96f942b27777fbd7e4add7d1e",
+      "promoteFee": 5947,
+      "promoteCpu": 999476,
+      "totalFee": 1079277,
+      "totalCpu": 6970687
+    },
+    "rollbackTx": "7dacfced94322b854106c421e17cf460e34f558000e0deac09341df2fb292d15",
+    "rollbackFee": 7312,
+    "warmUpgrade": {
+      "stageFee": 5937,
+      "probeFee": 80994,
+      "promoteFee": 5950,
+      "totalFee": 92881
+    },
+    "standalone5": {
+      "deploys": [
+        {
+          "id": "CDXHQAH3WRJUH3HEHWN7ZQWHUEBAKGG7HNJV35KO2XT3MUB4LDWPY3NS",
+          "hash": "664e40f46ce82282f4290adba2ad5fb1134d1391ebe70a2db63d192e5986de71",
+          "cpu": 861857,
+          "fee": 307184
+        },
+        {
+          "id": "CCYA24SY7TDVZXX6A2WDZILX252AW3N5KUVSFJYBBGR5IBPAJUI5LQ3H",
+          "hash": "f03ff69bc27429e9a6395dd6bd43e33746327889bb022aa5b7dea33a7dc30455",
+          "cpu": 861857,
+          "fee": 307184
+        },
+        {
+          "id": "CDDIJU7WLVUKQLU2NXONL2GNHYXISJURY2WRTEIGSIZ2YGVET76PNGMJ",
+          "hash": "1dd8afe5fcee6ef12a74ad6c374331a2a379fd31f667b5afe94458faf0af8d3b",
+          "cpu": 861857,
+          "fee": 307184
+        },
+        {
+          "id": "CCGMULC3Q6HS62HHJGVYSYLKUSPLRTREHDV36CLNBPOTTLDXLQBZPUCQ",
+          "hash": "cd37d6d681a1e83b6ae02753eee2689f752db7b3215149c6ef430b32a6d758d3",
+          "cpu": 861857,
+          "fee": 307184
+        },
+        {
+          "id": "CCJHUIMT4DINYVPKYZ3T64JCQ7QAMPP7UVUXBFC6YMJLRTJXCWG32WIZ",
+          "hash": "c6d166c2dad42dddff63d29be5e0e4dd0384c6563f3a408b6db1506c1bceb84e",
+          "cpu": 861857,
+          "fee": 307184
+        }
+      ],
+      "upgrades": [
+        {
+          "id": "CDXHQAH3WRJUH3HEHWN7ZQWHUEBAKGG7HNJV35KO2XT3MUB4LDWPY3NS",
+          "hash": "4e786d9998d5f727d59890dff63756ca1a7d3af4dd271f4993f44d87cb08929d",
+          "cpu": 550802,
+          "fee": 3946
+        },
+        {
+          "id": "CCYA24SY7TDVZXX6A2WDZILX252AW3N5KUVSFJYBBGR5IBPAJUI5LQ3H",
+          "hash": "26d8c9079d86565b5daaaf0d953429ce3b8db35cdd551a367389c4594fce9378",
+          "cpu": 550802,
+          "fee": 3946
+        },
+        {
+          "id": "CDDIJU7WLVUKQLU2NXONL2GNHYXISJURY2WRTEIGSIZ2YGVET76PNGMJ",
+          "hash": "bb7db642c235c8737bda63361949835ae18a2baf34927fcae836e1817f509b63",
+          "cpu": 550802,
+          "fee": 3946
+        },
+        {
+          "id": "CCGMULC3Q6HS62HHJGVYSYLKUSPLRTREHDV36CLNBPOTTLDXLQBZPUCQ",
+          "hash": "6cc1727180fce709eb549107c2b81c7e7e2fc4cd1e6f8d02bd85617584dc0396",
+          "cpu": 550802,
+          "fee": 3946
+        },
+        {
+          "id": "CCJHUIMT4DINYVPKYZ3T64JCQ7QAMPP7UVUXBFC6YMJLRTJXCWG32WIZ",
+          "hash": "3649f19e58e10aee1f8a4d77ed7767d1ca82c6abe4a2c22a957735e71cf06ebc",
+          "cpu": 550802,
+          "fee": 3946
+        }
+      ],
+      "avgUpgradeFee": 3946,
+      "avgUpgradeCpu": 550802,
+      "total5UpgradeFee": 19730,
+      "total5UpgradeCpu": 2754010
+    },
+    "crossoverN": {
+      "promoteOnlyVsStandalone": 2,
+      "fullColdUpgradeVsStandalone": 274,
+      "fullWarmUpgradeVsStandalone": 24
+    },
+    "scalingTable": [
+      {
+        "N": 5,
+        "cap85PromoteOnlyFee": 5947,
+        "cap85FullColdFee": 1079277,
+        "cap85FullWarmFee": 92881,
+        "standaloneFee": 19730,
+        "cap85FullColdCpu": 6970687,
+        "standaloneCpu": 2754010,
+        "ratioFullCold": 0.02,
+        "ratioPromoteOnly": 3.32
+      },
+      {
+        "N": 50,
+        "cap85PromoteOnlyFee": 5947,
+        "cap85FullColdFee": 1079277,
+        "cap85FullWarmFee": 92881,
+        "standaloneFee": 197300,
+        "cap85FullColdCpu": 6970687,
+        "standaloneCpu": 27540100,
+        "ratioFullCold": 0.18,
+        "ratioPromoteOnly": 33.18
+      },
+      {
+        "N": 200,
+        "cap85PromoteOnlyFee": 5947,
+        "cap85FullColdFee": 1079277,
+        "cap85FullWarmFee": 92881,
+        "standaloneFee": 789200,
+        "cap85FullColdCpu": 6970687,
+        "standaloneCpu": 110160400,
+        "ratioFullCold": 0.73,
+        "ratioPromoteOnly": 132.71
+      }
+    ]
+  }
+}

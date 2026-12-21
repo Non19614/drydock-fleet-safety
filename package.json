@@ -1,0 +1,14 @@
+{
+  "name": "fleet-safety",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "test": "node scripts/judge-verify.cjs",
+    "m0": "node scripts/m0-live.cjs",
+    "m2-m3": "node scripts/m2-m3-live.cjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.5.0",
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-12-21T20:07:58.560Z",
+  "managerId": "CDBCQI6XUP3XV4WRIQXF3IGWGJBVZCDTC6SO2UGJABHLUJWVVMKBFIWV",
+  "prodVaultId": "CAMKVMKELTXZZR55HARBOG3N5KUGT67H4D332JYJL2AABX7YB2E264FI",
+  "prefundedBootstrapFee": 1399526,
+  "prefundedColdProbeFee": 303550,
+  "warmProbeFee": 168734,
+  "stageFee": 5870,
+  "promoteFee": 6192,
+  "prefundedFullUpgradeFee": 315612,
+  "warmFullUpgradeFee": 180796,
+  "txs": {
+    "deploy": "94d1a879282ae3965218edb7c5f673c49563b1726944f3a16b595cc24a0301f1",
+    "bootstrapPrefunded": "8ddf7697a5174feae2237ba735ea95e5c20bc26151a8a8a0d4fe1dd19a3988b0",
+    "stage1": "fe2767219eb2f8354023a0aa760b3556826ad7435c56bd07941837c9affeaeea",
+    "probePrefundedCold": "36fe7d5b61993e8cc10a8140f8d4160c0de3a4a6c40b978e31e054c8db6b7ed3",
+    "userExitUnderV1": "225b659b7ef585c5a5450e4ab8e2894dfc7147172a350f2f961e9b50beead927",
+    "guardianVetoMlDsa44": "2327c9a1801b7bb9728d142369dd1023225b1c3ead3c1770454b799c222a8916",
+    "guardianUnpauseMlDsa44": "fd6b02b388372efd72b3900e9317c3b9eb71ab5de816cb361a01ca03c0e426aa",
+    "submitSep55Attestation": "d1777d9a3e8b2cf60a4247f297811723f0e77298fca3799e5d13d9c1fbf07b00",
+    "promoteAttestedV2": "85397b0896c58b08455332d5351a94e88d6028db816d750675280107dfa46c9f",
+    "rollbackToV1": "7e4122e27e7fc3d4d4635c2e2ebca56e3c3ca236aee7e5879ed7a1816b4e0252"
+  },
+  "rejections": {
+    "earlyPromoteTimelock": "HostError: Error(Contract, #8)",
+    "stageWhilePaused": "HostError: Error(Contract, #9)",
+    "replayVetoNonce": "HostError: Error(Contract, #10)",
+    "unattestedPromote": "HostError: Error(Contract, #11)"
+  }
+}

@@ -1,0 +1,222 @@
+//! Mutation-killing unit tests covering every branch, boundary, and invariant of FleetSafetyManager.
+use ed25519_dalek::{Signer as EdSigner, SigningKey as EdSigningKey};
+use fips204::ml_dsa_44;
+use fips204::traits::{SerDes, Signer as PqSigner};
+use fleet_manager::{FleetSafetyManager, FleetSafetyManagerClient, Mode, FAIL_DEPOSITOR_SAC_DELTA, FAIL_VERSION_NOT_HIGHER};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    token, vec,
+    xdr::ToXdr,
+    Address, BytesN, Env,
+};
+
+const VAULT_V1_WASM: &[u8] = include_bytes!("../../../wasm/vault_v1.wasm");
+const VAULT_V2_GOOD_WASM: &[u8] = include_bytes!("../../../wasm/vault_v2_good.wasm");
+const VAULT_V2_TROJAN_WASM: &[u8] = include_bytes!("../../../wasm/vault_v2_trojan.wasm");
+
+#[test]
+fn manager_multi_actor_and_naive_full_branch_coverage() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 10_000);
+
+    let admin = Address::generate(&env);
+    let actor = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer).address();
+    let sac_admin = token::StellarAssetClient::new(&env, &sac);
+    let sac_tok = token::Client::new(&env, &sac);
+    sac_admin.mint(&admin, &100_000_000);
+    sac_admin.mint(&actor, &30_000_000);
+
+    let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
+    let v2_good = env.deployer().upload_contract_wasm(VAULT_V2_GOOD_WASM);
+    let v2_trojan = env.deployer().upload_contract_wasm(VAULT_V2_TROJAN_WASM);
+
+    let (pq_pk_raw, pq_sk) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk = BytesN::from_array(&env, &pq_pk_raw.into_bytes());
+    let ed_sk = EdSigningKey::from_bytes(&[77u8; 32]);
+    let ed_pk = BytesN::from_array(&env, &ed_sk.verifying_key().to_bytes());
+
+    let repo_hash = BytesN::from_array(&env, &[0x33u8; 32]);
+    let wrong_repo = BytesN::from_array(&env, &[0x44u8; 32]);
+
+    // 1. Multi-Actor manager (require_attestation = true)
+    let mgr_id = env.register(
+        FleetSafetyManager,
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &true),
+    );
+    let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
+
+    // Initial view getters
+    assert_eq!(mgr.prod_count(), 0);
+    assert_eq!(mgr.guardian_nonce(), 0);
+    assert_eq!(mgr.verifier_nonce(), 0);
+    assert!(!mgr.is_attested(&v2_good));
+    assert!(mgr.pending().is_none());
+
+    // Bootstrap with probe_reserve > 0 AND canary_seed > 0
+    let canary_id = mgr.bootstrap_canary(&BytesN::from_array(&env, &[1u8; 32]), &5_000_000, &2_000_000);
+    assert_eq!(sac_tok.balance(&mgr_id), 5_000_000);
+    assert_eq!(sac_tok.balance(&canary_id), 2_000_000);
+
+    // Deploy 2 prod vaults -> prod_count == 2
+    mgr.deploy_prod_batch(&vec![
+        &env,
+        BytesN::from_array(&env, &[2u8; 32]),
+        BytesN::from_array(&env, &[3u8; 32]),
+    ]);
+    assert_eq!(mgr.prod_count(), 2);
+
+    // Mode & actor & amount & SameAsProd guards
+    assert!(mgr.try_probe_naive().is_err());
+    assert!(mgr.try_probe_multi_actor(&admin, &1_000_000, &1_000_000).is_err());
+    assert!(mgr.try_probe_multi_actor(&mgr_id, &1_000_000, &1_000_000).is_err());
+    assert!(mgr.try_probe_multi_actor(&actor, &0, &1_000_000).is_err());
+    assert!(mgr.try_probe_multi_actor(&actor, &1_000_000, &0).is_err());
+    assert!(mgr.try_probe_multi_actor(&actor, &1_000_000, &1_000_000).is_err()); // candidate == prod
+
+    // Stage trojan -> MultiActor rejects with FAIL_DEPOSITOR_SAC_DELTA (4)
+    mgr.stage_canary(&v2_trojan);
+    // Underfunded actor checks (actor has 30_000_000)
+    assert!(mgr.try_probe_multi_actor(&actor, &30_000_001, &1_000_000).is_err());
+    assert!(mgr.try_probe_multi_actor(&actor, &1_000_000, &30_000_001).is_err());
+    let res_t = mgr.probe_multi_actor(&actor, &2_500_000, &3_000_000);
+    assert!(!res_t.passed);
+    assert_eq!(res_t.failure_code, FAIL_DEPOSITOR_SAC_DELTA);
+    assert!(mgr.pending().is_none());
+
+    // Stage v2_good -> test actor/amount guards AFTER staging so they hit the exact error codes
+    let rem = sac_tok.balance(&actor);
+    mgr.stage_canary(&v2_good);
+    assert_eq!(
+        mgr.try_probe_multi_actor(&admin, &1_000_000, &1_000_000),
+        Err(Ok(fleet_manager::ManagerError::WrongMode))
+    );
+    assert_eq!(
+        mgr.try_probe_multi_actor(&mgr_id, &1_000_000, &1_000_000),
+        Err(Ok(fleet_manager::ManagerError::WrongMode))
+    );
+    assert_eq!(
+        mgr.try_probe_multi_actor(&actor, &0, &1_000_000),
+        Err(Ok(fleet_manager::ManagerError::InvalidAmount))
+    );
+    assert_eq!(
+        mgr.try_probe_multi_actor(&actor, &1_000_000, &0),
+        Err(Ok(fleet_manager::ManagerError::InvalidAmount))
+    );
+    let res_g = mgr.probe_multi_actor(&actor, &rem, &rem);
+    assert!(res_g.passed);
+    assert!(mgr.pending().is_some());
+    assert_eq!(mgr.pending().unwrap().unlock_at, 10_060);
+    // Second probe on already-verified candidate rejected (#13)
+    assert!(mgr.try_probe_multi_actor(&actor, &1_000_000, &1_000_000).is_err());
+
+    // Wrong candidate promote fails
+    assert!(mgr.try_promote_prod(&v2_trojan).is_err());
+    // Early promote at 10_059 fails (#8)
+    env.ledger().with_mut(|l| l.timestamp = 10_059);
+    assert!(mgr.try_promote_prod(&v2_good).is_err());
+
+    // At exact unlock_at = 10_060, unattested fails (#11)
+    env.ledger().with_mut(|l| l.timestamp = 10_060);
+    assert!(mgr.try_promote_prod(&v2_good).is_err());
+
+    // Wrong repo_hash MUST be rejected with WrongRepoHash (#14)
+    assert_eq!(
+        mgr.try_submit_attestation(&0, &v2_good, &wrong_repo, &10_060, &BytesN::from_array(&env, &[0u8; 64])),
+        Err(Ok(fleet_manager::ManagerError::WrongRepoHash))
+    );
+
+    // Submit valid domain-separated SEP-55 attestation (nonce=0) matching pinned repo_hash
+    let mut att_msg = std::vec::Vec::new();
+    att_msg.extend_from_slice(b"DRYDOCK_SEP55_V2");
+    let xdr_b = mgr_id.to_xdr(&env);
+    let mut tmp = std::vec![0u8; xdr_b.len() as usize];
+    xdr_b.copy_into_slice(&mut tmp);
+    att_msg.extend_from_slice(&tmp);
+    let net_id: [u8; 32] = env.ledger().network_id().into();
+    att_msg.extend_from_slice(&net_id);
+    att_msg.extend_from_slice(&0u64.to_be_bytes());
+    att_msg.extend_from_slice(&v2_good.to_array());
+    att_msg.extend_from_slice(&repo_hash.to_array());
+    att_msg.extend_from_slice(&10_060u64.to_be_bytes());
+    let att_sig = BytesN::from_array(&env, &ed_sk.sign(&att_msg).to_bytes());
+    mgr.submit_attestation(&0, &v2_good, &repo_hash, &10_060, &att_sig);
+    assert!(mgr.is_attested(&v2_good));
+    assert_eq!(mgr.verifier_nonce(), 1);
+
+    // Promote after unlock_at (10_065 > 10_060) succeeds (kills `<` -> `>` mutant)!
+    env.ledger().with_mut(|l| l.timestamp = 10_065);
+    mgr.promote_prod(&v2_good);
+    assert_eq!(mgr.prod_wasm(), v2_good);
+
+    // Veto (nonce=0) + Unpause (nonce=1) -> guardian_nonce MUST become 2!
+    let mut veto_msg = std::vec::Vec::new();
+    veto_msg.extend_from_slice(b"DRYDOCK_VETO_V2");
+    veto_msg.extend_from_slice(&tmp);
+    veto_msg.extend_from_slice(&net_id);
+    veto_msg.extend_from_slice(&0u64.to_be_bytes());
+    veto_msg.extend_from_slice(&v2_good.to_array());
+    let veto_sig = BytesN::from_array(&env, &pq_sk.try_sign(&veto_msg, &[]).unwrap());
+    mgr.guardian_veto(&0, &veto_sig);
+    assert_eq!(mgr.guardian_nonce(), 1);
+
+    let mut unp_msg = std::vec::Vec::new();
+    unp_msg.extend_from_slice(b"DRYDOCK_UNPAUSE_V2");
+    unp_msg.extend_from_slice(&tmp);
+    unp_msg.extend_from_slice(&net_id);
+    unp_msg.extend_from_slice(&1u64.to_be_bytes());
+    unp_msg.extend_from_slice(&v2_good.to_array());
+    let unp_sig = BytesN::from_array(&env, &pq_sk.try_sign(&unp_msg, &[]).unwrap());
+    mgr.guardian_unpause(&1, &unp_sig);
+    assert_eq!(mgr.guardian_nonce(), 2);
+
+    // Two-step timelocked guardian key rotation (propose -> early execute rejected -> execute -> new key signs)
+    let (pq_pk2_raw, pq_sk2) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk2 = BytesN::from_array(&env, &pq_pk2_raw.into_bytes());
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+    let mut rot_msg = std::vec::Vec::new();
+    rot_msg.extend_from_slice(b"DRYDOCK_ROTATE_GUARDIAN_V2");
+    rot_msg.extend_from_slice(&tmp);
+    rot_msg.extend_from_slice(&net_id);
+    rot_msg.extend_from_slice(&2u64.to_be_bytes());
+    rot_msg.extend_from_slice(&pk2_hash.to_array());
+    let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
+    let rot_unlock = mgr.propose_guardian_rotation(&pq_pk2, &2, &rot_sig);
+    assert_eq!(rot_unlock, 10_125);
+    assert_eq!(mgr.try_execute_guardian_rotation(), Err(Ok(fleet_manager::ManagerError::TimelockActive)));
+    env.ledger().with_mut(|l| l.timestamp = 10_125);
+    mgr.execute_guardian_rotation();
+    assert_eq!(mgr.try_execute_guardian_rotation(), Err(Ok(fleet_manager::ManagerError::NoPendingRotation)));
+    // New guardian key (pq_sk2) can now sign veto at nonce=3!
+    let mut veto2_msg = std::vec::Vec::new();
+    veto2_msg.extend_from_slice(b"DRYDOCK_VETO_V2");
+    veto2_msg.extend_from_slice(&tmp);
+    veto2_msg.extend_from_slice(&net_id);
+    veto2_msg.extend_from_slice(&3u64.to_be_bytes());
+    veto2_msg.extend_from_slice(&v2_good.to_array());
+    let veto2_sig = BytesN::from_array(&env, &pq_sk2.try_sign(&veto2_msg, &[]).unwrap());
+    mgr.guardian_veto(&3, &veto2_sig);
+    assert!(mgr.is_paused());
+
+    // 2. Naive manager (require_attestation = false)
+    let nmgr_id = env.register(
+        FleetSafetyManager,
+        (&admin, &sac, &v1, &Mode::Naive, &0u64, &pq_pk, &ed_pk, &repo_hash, &false),
+    );
+    let nmgr = FleetSafetyManagerClient::new(&env, &nmgr_id);
+    nmgr.bootstrap_canary(&BytesN::from_array(&env, &[9u8; 32]), &10_000_000, &0);
+    // Probing v1 fails version check (< 2)
+    let nv1 = nmgr.probe_naive();
+    assert!(!nv1.passed);
+    assert_eq!(nv1.failure_code, FAIL_VERSION_NOT_HIGHER);
+    // Multi-actor call on Naive mode fails
+    assert!(nmgr.try_probe_multi_actor(&actor, &1_000_000, &1_000_000).is_err());
+    // Stage v2_good -> Naive passes and promotes WITHOUT attestation (require_attestation == false)
+    nmgr.stage_canary(&v2_good);
+    let nv2 = nmgr.probe_naive();
+    assert!(nv2.passed);
+    nmgr.promote_prod(&v2_good);
+    assert_eq!(nmgr.prod_wasm(), v2_good);
+}

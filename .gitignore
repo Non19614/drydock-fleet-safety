@@ -1,0 +1,7 @@
+target/
+node_modules/
+mutants.out/
+mutants.out.old/
+test_snapshots/
+*.log
+.DS_Store

@@ -1,0 +1,7 @@
+target/
+node_modules/
+.git/
+mutants.out/
+mutants.out.old/
+test_snapshots/
+*.log

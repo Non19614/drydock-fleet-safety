@@ -1,0 +1,28 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "managerId": "CCOYBXFPRIMZO5W2IYP3GTE7Z4VA642HZOBUF2UHTRBYTWQ4J5IV4SWR",
+  "canaryAccountId": "CBG4K5XJUAGTUCW24L4KU53NTJSVYX3GV6ZP6QIMSGGZSARNWZI7NJ7I",
+  "prodAccountId": "CDNKK4C3BMHMZBQD5LMACGY54W7IBBB3ZAQ3IZUXX3VHMWWJR6BNLSTU",
+  "txs": {
+    "deployManager": "3d559afdb9690c37961240b3a92bd1f2840bac4b1db7c2c0511b679ecea645c2",
+    "bootstrapCanary": "47e17ff43b031cc4c47b81cda33271b8aa54710c95014064d290ef2921685c90",
+    "deployProdAccount": "26672bab78929414d55e131453710cfc35b57d638c0a356d71693e7f3ae9978e",
+    "stageTrojan": "d569308ac568703dba523defc3661428ee758ac64d5016bd8eeea5d866925e47",
+    "stageV2First": "569bbcef996799bdf1b56cb0f77ac551cf385d7685c771c6cb8bedd322c294a1",
+    "probeV2First": "c51d01ef516621529399ee32bec7bec87d079c8e21f422d30c415f7eb366e8b5",
+    "guardianVetoMlDsa44": "c7f101beb84be97bccb9fdea72b12174029fa7de802e20d579834c3b0246c18d",
+    "guardianUnpauseMlDsa44": "0f32d97d81c246c1504a9b3e51693078208fedad1c325026081d292323223de9",
+    "stageV2Second": "9bc5262c06255bc3de36f95a4f2f92acff333d2bedba2f193a9a195ed070b3f9",
+    "probeV2Second": "e72f7053debbf325a927dbb9ddaf1a9dd44079c26e9bd7d226d9699e1656991c",
+    "submitSep55Attestation": "0b77dcd655d4b6ff2b87e486e054c4a544923db1a307eff29e03449d5ec26e15",
+    "promoteV2": "95382e6401e2f3457c917e1384d6703518995f6a49e25122d7e83802b9828281"
+  },
+  "rejections": {
+    "probeAuthBypassTrojan": "HostError: Error(Contract, #8)",
+    "earlyPromoteTimelock": "HostError: Error(Contract, #5)",
+    "unattestedPromote": "HostError: Error(Contract, #11)"
+  },
+  "versionBefore": 1,
+  "versionAfter": 2,
+  "ownerPreserved": true
+}

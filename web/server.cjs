@@ -1,0 +1,316 @@
+// M7 Public WASM Probe Server (Node built-in http + @stellar/stellar-sdk):
+// - Visitor uploads a candidate .wasm (strict MAX_BYTES = 65536, per-IP rate limit = 3/min)
+// - Server validates WASM magic header, checks SEP-55 contractmetav0 source_repo against
+//   GitHub's live attestation API, AND deploys a real disposable CAP-85 fleet on Stellar
+//   Testnet (funded via Friendbot), runs BOTH Naive and Multi-Actor canary probes against
+//   the uploaded WASM, and returns all live Testnet tx hashes + verdicts.
+// - Hosting requirement: Node.js 20+ persistent HTTP host (Fly.io, Render, Railway, or VPS)
+//   with >= 60s request timeout (NOT static hosting or 10s serverless functions).
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const {
+  rpc,
+  Operation,
+  Keypair,
+  Networks,
+  TransactionBuilder,
+  Asset,
+  Address,
+  Contract,
+  xdr,
+  nativeToScVal,
+  scValToNative,
+} = require("@stellar/stellar-sdk");
+const { parseSourceRepoFromWasm, checkGithubAttestation } = require("../scripts/sep55-attest-verifier.cjs");
+
+const PORT = Number(process.env.PORT || 3085);
+const MAX_BYTES = Number(process.env.MAX_WASM_BYTES || 64 * 1024); // 64 KiB strict upload cap
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_PER_MIN = Number(process.env.RATE_MAX_PER_MIN || 3);
+const MAX_CONCURRENT_PROBES = Number(process.env.MAX_CONCURRENT_PROBES || 1);
+const FRIENDBOT_URL = process.env.FRIENDBOT_URL || "https://friendbot.stellar.org";
+let activeProbes = 0;
+const NET = Networks.TESTNET;
+const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+const XLM_SAC = Asset.native().contractId(NET);
+const EXPLORER = "https://stellar.expert/explorer/testnet/tx/";
+
+const serverRpc = new rpc.Server(RPC_URL);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const scAddr = (a) => new Address(a).toScVal();
+const scBytes = (b) => xdr.ScVal.scvBytes(Buffer.from(b));
+const scI128 = (n) => nativeToScVal(BigInt(n), { type: "i128" });
+const scU64 = (n) => nativeToScVal(BigInt(n), { type: "u64" });
+const scU32 = (n) => nativeToScVal(n, { type: "u32" });
+const scBool = (b) => xdr.ScVal.scvBool(b);
+
+const ipHits = new Map();
+const stats = {
+  totalProbed: 0,
+  passed: 0,
+  rejected: 0,
+  recent: [],
+  trojanSuite: {
+    total: 31,
+    usualSelfTest: { caught: 4, missed: 27 },
+    multiUserCheck: { caught: 18, missed: 13 },
+  },
+};
+
+function checkRate(ip) {
+  const now = Date.now();
+  const arr = (ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (arr.length >= RATE_MAX_PER_MIN) return false;
+  arr.push(now);
+  ipHits.set(ip, arr);
+  return true;
+}
+
+async function sendOp(label, kp, op) {
+  let tx = new TransactionBuilder(await serverRpc.getAccount(kp.publicKey()), {
+    networkPassphrase: NET,
+    fee: "200000",
+  })
+    .addOperation(op)
+    .setTimeout(120)
+    .build();
+  const sim = await serverRpc.simulateTransaction(tx);
+  if (sim.error) {
+    throw new Error(`${label} sim error: ${sim.error.slice(0, 220)}`);
+  }
+  tx = rpc.assembleTransaction(tx, sim).build();
+  tx.sign(kp);
+  const sent = await serverRpc.sendTransaction(tx);
+  if (sent.status === "ERROR") {
+    throw new Error(`${label} send error`);
+  }
+  for (let i = 0; i < 45; i++) {
+    await sleep(1200);
+    const g = await serverRpc.getTransaction(sent.hash);
+    if (g.status === "NOT_FOUND") continue;
+    if (g.status !== "SUCCESS") throw new Error(`${label} status=${g.status}`);
+    return {
+      hash: sent.hash,
+      explorerUrl: EXPLORER + sent.hash,
+      ledger: g.ledger,
+      feeCharged: Number(g.resultXdr.feeCharged),
+      retval: g.returnValue ? scValToNative(g.returnValue) : null,
+    };
+  }
+  throw new Error(`${label} timeout`);
+}
+
+async function fundWithBackoff(pubKey, maxRetries = 4) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const r = await fetch(`${FRIENDBOT_URL}/?addr=${pubKey}`);
+    if (r.ok) return;
+    if (r.status === 429 || r.status >= 500) {
+      if (attempt < maxRetries) {
+        const delayMs = 2000 * Math.pow(2, attempt);
+        await sleep(delayMs);
+        continue;
+      }
+      const err = new Error(`Friendbot rate-limited or unavailable (HTTP ${r.status}); retry shortly`);
+      err.statusCode = 503;
+      throw err;
+    }
+    throw new Error(`Friendbot funding failed (HTTP ${r.status})`);
+  }
+}
+
+async function runLiveTestnetProbe(candidateWasmBuf) {
+  const admin = Keypair.random();
+  const alice = Keypair.random();
+  const dummyPqPk = Buffer.alloc(1312, 7);
+  const dummyAttPk = Buffer.alloc(32, 9);
+  const dummyRepoHash = Buffer.alloc(32, 5);
+
+  // Fund disposable Testnet accounts via Friendbot (with 429 exponential backoff)
+  await fundWithBackoff(admin.publicKey());
+  await fundWithBackoff(alice.publicKey());
+  await sleep(4000);
+
+  const v1Buf = fs.readFileSync(path.join(__dirname, "../wasm/vault_v1.wasm"));
+  const mgrBuf = fs.readFileSync(path.join(__dirname, "../wasm/fleet_manager.wasm"));
+
+  const upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }));
+  const upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }));
+  const upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }));
+
+  const wV1 = upV1.retval;
+  const wMgr = upMgr.retval;
+  const wCand = upCand.retval;
+
+  // Deploy disposable Naive manager & Multi-Actor manager
+  const deployMgr = async (label, mode) =>
+    sendOp(
+      label,
+      admin,
+      Operation.createCustomContract({
+        address: new Address(admin.publicKey()),
+        wasmHash: wMgr,
+        salt: crypto.randomBytes(32),
+        constructorArgs: [
+          scAddr(admin.publicKey()),
+          scAddr(XLM_SAC),
+          scBytes(wV1),
+          scU32(mode),
+          scU64(0),
+          scBytes(dummyPqPk),
+          scBytes(dummyAttPk),
+          scBytes(dummyRepoHash),
+          scBool(false),
+        ],
+      })
+    );
+
+  const depNaive = await deployMgr("deploy_naive_mgr", 0);
+  const depMulti = await deployMgr("deploy_multi_mgr", 1);
+  const naiveMgr = new Contract(depNaive.retval);
+  const multiMgr = new Contract(depMulti.retval);
+
+  // Bootstrap canaries (Naive needs 1 XLM probe reserve; MultiActor uses Alice's balance)
+  await sendOp(
+    "boot_naive",
+    admin,
+    naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0))
+  );
+  await sendOp(
+    "boot_multi",
+    admin,
+    multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+  );
+
+  // Stage uploaded candidate WASM on both disposable fleets
+  const naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)));
+  const multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)));
+
+  // Execute live Naive self-probe vs live Multi-Actor 2-cycle SAC probe
+  const naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"));
+  const multiProbe = await sendOp(
+    "probe_multi_actor",
+    alice,
+    multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
+  );
+
+  return {
+    network: "Stellar Testnet (Protocol 30)",
+    disposableManagers: { naive: depNaive.retval, multiActor: depMulti.retval },
+    txs: {
+      uploadCandidate: upCand.hash,
+      naiveStage: naiveStage.hash,
+      naiveProbe: naiveProbe.hash,
+      multiStage: multiStage.hash,
+      multiProbe: multiProbe.hash,
+    },
+    explorerLinks: {
+      uploadCandidate: upCand.explorerUrl,
+      naiveProbe: naiveProbe.explorerUrl,
+      multiProbe: multiProbe.explorerUrl,
+    },
+    naiveResult: {
+      passed: Boolean(naiveProbe.retval?.passed),
+      failureCode: Number(naiveProbe.retval?.failure_code ?? 0),
+    },
+    multiActorResult: {
+      passed: Boolean(multiProbe.retval?.passed),
+      failureCode: Number(multiProbe.retval?.failure_code ?? 0),
+    },
+  };
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(fs.readFileSync(path.join(__dirname, "index.html")));
+  }
+  if (req.method === "GET" && req.url === "/api/stats") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ ...stats, limits: { maxBytes: MAX_BYTES, rateMaxPerMin: RATE_MAX_PER_MIN } }));
+  }
+  if (req.method === "POST" && req.url === "/api/probe") {
+    const ip = req.socket.remoteAddress || "unknown";
+    if (!checkRate(ip)) {
+      res.writeHead(429, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "Rate limit exceeded (max 3 probes/min)" }));
+    }
+    if (activeProbes >= MAX_CONCURRENT_PROBES) {
+      res.writeHead(503, { "Content-Type": "application/json", "Retry-After": "15" });
+      return res.end(JSON.stringify({ error: "Another live Testnet probe is running; retry in 15s" }));
+    }
+    const chunks = [];
+    let total = 0;
+    let aborted = false;
+    req.on("data", (c) => {
+      total += c.length;
+      if (total > MAX_BYTES) {
+        aborted = true;
+        res.writeHead(413, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: `WASM exceeds ${MAX_BYTES} byte limit` }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", async () => {
+      if (aborted) return;
+      const buf = Buffer.concat(chunks);
+      if (buf.length < 8 || buf[0] !== 0x00 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ error: "Invalid WASM magic header" }));
+      }
+      activeProbes++;
+      try {
+        const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+        const sourceRepo = parseSourceRepoFromWasm(buf);
+        const gh = sourceRepo ? await checkGithubAttestation(sourceRepo, sha256) : { attested: false, count: 0 };
+
+        // Run REAL disposable fleet probe on Stellar Testnet (Friendbot + Naive vs Multi-Actor)
+        const liveProbe = await runLiveTestnetProbe(buf);
+        const verdict = !liveProbe.multiActorResult.passed
+          ? "REJECTED_MULTI_ACTOR_CANARY"
+          : gh.attested
+          ? "PASSED_CANARY_AND_SEP55"
+          : "PASSED_CANARY_UNATTESTED_SEP55";
+
+        stats.totalProbed++;
+        if (verdict.startsWith("REJECTED")) stats.rejected++;
+        else stats.passed++;
+
+        const entry = {
+          at: new Date().toISOString(),
+          sha256,
+          bytes: buf.length,
+          sourceRepo,
+          sep55Attested: gh.attested,
+          verdict,
+          liveProbe,
+        };
+        stats.recent.unshift(entry);
+        stats.recent = stats.recent.slice(0, 10);
+
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(entry));
+      } catch (e) {
+        const code = e.statusCode || 502;
+        res.writeHead(code, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: e.message || String(e) }));
+      } finally {
+        activeProbes--;
+      }
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end("Not found");
+});
+
+if (require.main === module) {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`Drydock live Testnet probe server listening on http://0.0.0.0:${PORT} (max=${MAX_BYTES}B, rate=${RATE_MAX_PER_MIN}/min)`);
+  });
+}
+
+module.exports = { server, stats, MAX_BYTES, RATE_MAX_PER_MIN, runLiveTestnetProbe };

@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "contracts/vault-v1",
+    "contracts/vault-v2-good",
+    "contracts/vault-v2-trojan",
+    "contracts/manager",
+    "contracts/account-fleet",
+    "contracts/account-fleet-v2",
+    "contracts/account-fleet-v2-trojan",
+    "contracts/account-fleet-manager",
+    "sdk/rust",
+]
+
+[workspace.dependencies]
+soroban-sdk = "=30.1.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+panic = "abort"
+lto = true
