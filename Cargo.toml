@@ -11,6 +11,7 @@ members = [
     "contracts/account-fleet-v2-probe-aware-trojan",
     "contracts/account-fleet-v2-addr-targeted-trojan",
     "contracts/account-fleet-manager",
+    "contracts/factory",
     "sdk/rust",
 ]
 

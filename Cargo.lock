@@ -911,6 +911,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-factory"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "fleet-manager"
 version = "0.1.0"
 dependencies = [

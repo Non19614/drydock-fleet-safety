@@ -1,0 +1,58 @@
+{
+  "checkedAt": "2026-12-21T22:10:17.303Z",
+  "rootCauseOfS2Failure": "Protocol 30 / @stellar/stellar-sdk v15 returns creds.type === 'sorobanCredentialsAddressV2' instead of 'sorobanCredentialsAddress'; checking only the v1 string skipped authorizeEntry and left ScValVoid signatures.",
+  "factoryId": "CBU7WNWVXUV7YBOERJSUUERLJL5DPUSKVJJYUVAFL6UUKIWOFZZEK5HI",
+  "totalFleetMembersCreated": 50,
+  "batch10_distinctOwnersInOneTx": {
+    "hash": "db3a9aaddd59d686655ad29cd54d7cd41dbd285f9ad60544753dfb9e664d9723",
+    "ledger": 6373467,
+    "cpuInsns": 19149329,
+    "pctOf400M": 4.79,
+    "resourceFee": 3824478,
+    "totalFee": 3824578,
+    "roEntries": 13,
+    "rwEntries": 21,
+    "txBytes": 14560,
+    "retval": 10
+  },
+  "batch20_operator": {
+    "hash": "7553f5140dd916c8da51f1ec219e002b0022a619abb4d68b040ac3c516f001ab",
+    "ledger": 6373468,
+    "cpuInsns": 19188650,
+    "pctOf400M": 4.8,
+    "resourceFee": 7584636,
+    "totalFee": 7584736,
+    "roEntries": 3,
+    "rwEntries": 21,
+    "txBytes": 38880,
+    "retval": 20
+  },
+  "batch19_operator": {
+    "hash": "d039950963215129fd249bfe872b7d8a67e2dae6a48153893dc02cb5d61bfe67",
+    "ledger": 6373469,
+    "cpuInsns": 18143003,
+    "pctOf400M": 4.54,
+    "resourceFee": 7201913,
+    "totalFee": 7202013,
+    "roEntries": 3,
+    "rwEntries": 20,
+    "txBytes": 35364,
+    "retval": 19
+  },
+  "member50_outsiderSelfJoin": {
+    "hash": "dfe6c83456a25cd79731ba28b1b6268518003cdaaeb4279b64f07c1f5b1d80aa",
+    "ledger": 6373470,
+    "cpuInsns": 1366948,
+    "pctOf400M": 0.34,
+    "resourceFee": 382742,
+    "totalFee": 382842,
+    "roEntries": 3,
+    "rwEntries": 2,
+    "txBytes": 724,
+    "memberContractId": "CC5EGFXASWTUTVCL2E4NF4JWDCDTKABWVG5LT5EB45PR2G2GBPVGY3MT"
+  },
+  "member50_exitProof": {
+    "depositTx": "45f51cc8572018b8fcb861238fc4076dbc61d292c48410c3022dd703bcfa3e54",
+    "withdrawExitTx": "f95ffe0f4dd8195deb76652918e53be82a5a505d40cbb1a4678012702a38a212"
+  }
+}
