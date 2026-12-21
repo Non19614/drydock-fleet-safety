@@ -1,0 +1,14 @@
+{
+  "spike": "S1",
+  "result": "PASS",
+  "managerId": "CDROXPIHBBDJJAA6EBZNYPQTCFXNJDOIDHH4HDCJUMMY6TVEHXZCKAZA",
+  "prodVaultId": "CBQLGXX4I6JN5HQQX5YKN5AEPKESUBIXWKQCENR55YG2QOF2NTUE5FHY",
+  "txs": {
+    "ownerDeposit5Xlm": "ea5ccc42a7cd76bf4a6aabebe756809e79195faf81a743e3ebcda28c75e4d201",
+    "probeArmTimelock": "1ef7b2a26085099812f7f0efc02085d3ecbc35bcf6798caa36adebe65fc126fd",
+    "exitWhilePendingTimelock": "b5958b5f6aae999d25c5f839b14ae59ac293d3fbc5d08d98769e73a1314749ca",
+    "guardianVetoPause": "05e9698f1105dbeb5b4b2a77539a4bacf42bfdb6c7e5fdd4d954617612c4b3d8",
+    "exitWhileManagerPaused": "b975b1cb3d8e39b0f9071faab262360151b12624d4250723baa1fc7a179a6b1d"
+  },
+  "earlyPromoteRejected": "HostError: Error(Contract, #8)"
+}
