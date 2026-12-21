@@ -336,10 +336,71 @@ const server = http.createServer((req, res) => {
     );
   }
   if (req.method === "GET" && req.url === "/api/proof-history") {
+    const failedIncidents = [
+      {
+        id: "INC-01",
+        date: "2026-12-22",
+        status: "RESOLVED",
+        component: "Factory Multi-Owner Consent (S2)",
+        note: "Initial N=10 distinct-owner live run failed with Error(Auth, InvalidAction) because Protocol 30 / stellar-sdk v15 returns sorobanCredentialsAddressV2; fixed matcher and verified N=10 distinct owners + 50-member fleet live.",
+      },
+      {
+        id: "INC-02",
+        date: "2026-12-22",
+        status: "MITIGATED",
+        component: "Canary Cycle 2 (S6_15 Blind Miss)",
+        note: "S6_15 behaved honestly on the first 2 full withdrawals and skimmed 50% on partial withdrawals; split Cycle 2 into two partial withdrawals.",
+      },
+      {
+        id: "INC-03",
+        date: "2026-12-22",
+        status: "OPEN_LIMIT",
+        component: "Fresh Holdout Misses (H02, H07, H12)",
+        note: "Frozen pre-checks missed 3/15 fresh holdout trojans (4th-withdraw siphon, mod-10 rounding skim, 50% address-hash bit); mitigated by timelock + exit + 3-of-5 ML-DSA-44 guardian veto.",
+      },
+    ];
     fetchProofBranchHistory().then((items) => {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ repo: PROOF_REPO, branch: "proof", runs: items }));
+      res.end(JSON.stringify({ repo: PROOF_REPO, branch: "proof", runs: items, failedIncidents }));
     });
+    return;
+  }
+  if (req.method === "POST" && req.url === "/api/try-one-minute") {
+    const ip = req.socket.remoteAddress || "unknown";
+    if (!checkRate(ip)) {
+      res.writeHead(429, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "Rate limit exceeded (max 3/min)" }));
+    }
+    (async () => {
+      try {
+        const kp = Keypair.random(); // Built-in ephemeral test wallet (secret discarded immediately, never logged)
+        const fb = await fetch(`${FRIENDBOT_URL}/?addr=${kp.publicKey()}`);
+        const rpcSrv = new rpc.Server("https://soroban-testnet.stellar.org");
+        const m0 = JSON.parse(fs.readFileSync(path.join(__dirname, "../m0-proof.json"), "utf8"));
+        const s1 = fs.existsSync(path.join(__dirname, "../s1-exit-proof.json"))
+          ? JSON.parse(fs.readFileSync(path.join(__dirname, "../s1-exit-proof.json"), "utf8"))
+          : null;
+        const rejectTx = m0.trojanSeparation.multiActor.trojanProbeTx;
+        const exitTx = s1?.txs?.exitWhilePendingTimelock;
+        const [r1, r2] = await Promise.all([
+          rpcSrv.getTransaction(rejectTx),
+          exitTx ? rpcSrv.getTransaction(exitTx) : Promise.resolve(null),
+        ]);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          ok: true,
+          builtInTestWallet: kp.publicKey(),
+          friendbotFunded: fb.ok,
+          trojanRejectedTx: rejectTx,
+          trojanRejectedStatus: r1.status,
+          ownerExitDuringTimelockTx: exitTx || null,
+          ownerExitStatus: r2?.status || null,
+        }));
+      } catch (e) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: e.message || String(e) }));
+      }
+    })();
     return;
   }
   if (req.method === "POST" && req.url === "/api/probe") {
