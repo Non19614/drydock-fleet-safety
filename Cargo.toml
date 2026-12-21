@@ -8,6 +8,7 @@ members = [
     "contracts/account-fleet",
     "contracts/account-fleet-v2",
     "contracts/account-fleet-v2-trojan",
+    "contracts/account-fleet-v2-probe-aware-trojan",
     "contracts/account-fleet-manager",
     "sdk/rust",
 ]

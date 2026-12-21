@@ -1,0 +1,15 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "managerId": "CBN2OTHTFQFC3AXCYHZPLZ6HZTDPCXLFGK3NI3ZH3VNEQVWNLWFAPRRB",
+  "canaryAccountId": "CBC6KOJLGEOUXRQJUZPFWYMZUZXGWXJZUQKCIFSBLNLOLR2W5JVQDI72",
+  "txs": {
+    "deployManager": "dc0de384a2155e7727c23624f34a6b14c10a39293c9862584926696c6c04eba3",
+    "bootstrapCanary": "54556dc9cdf66835844b13a784e3ec4f0473eeb645e784aa08860079a3a97b6b",
+    "stageProbeAwareTrojan": "4eae534e2dd3e1e510535e841b5596c2c8f84544b56dc7ad51bacd8f301a6a2a",
+    "probeCanaryFooled": "62b72b935444344a2c1edff02c363e5bc1212f16f8fb56536fc4c1b7111e210b",
+    "trojanWrongSignerCheckAuthSucceeded": "b06ddabd81f94763b82bdb4065678b963b1fe6d9c7db210ee93868c2ec0d7d19",
+    "stageGoodV2": "0a22851093a9ca66e2b85b450aceb2329c74591976b0114b73b7198478be83c3"
+  },
+  "goodWrongSignerCheckAuthRejected": "HostError: Error(Auth, InvalidAction)",
+  "conclusion": "On-chain probe_canary (calling verify_auth) was FOOLED by probe-aware trojan; real Soroban host __check_auth with wrong signer SUCCEEDED on trojan and FAILED on honest v2."
+}

@@ -38,6 +38,12 @@ impl SmartAccountV2 {
         let msg: Bytes = payload.into();
         env.crypto().ed25519_verify(&pk, &msg, &signature);
     }
+
+    /// Triggers real Soroban host `__check_auth` on this smart account.
+    pub fn ping(env: Env) -> u32 {
+        env.current_contract_address().require_auth();
+        2u32
+    }
 }
 
 #[contractimpl]
