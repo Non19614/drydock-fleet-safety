@@ -347,6 +347,24 @@
       </div>
     </section>
 
+    <!-- RECENT PROOF BRANCH RUNS (STATIC + AUTO-REFRESHED FROM GITHUB PROOF BRANCH) -->
+    <section>
+      <h2>Last 10 Automated Proof Runs (<code class="mono">proof</code> Branch)</h2>
+      <p class="sec-sub">
+        Public on-chain verification logs committed automatically to the <a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/tree/proof"><code>proof</code> branch ↗</a> (falls back to recorded commits if offline).
+      </p>
+      <div class="card">
+        <table>
+          <thead><tr><th>Commit</th><th>UTC Timestamp</th><th>Message</th></tr></thead>
+          <tbody id="proofHistoryBody">
+            <tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/commit/c971d74d"><code>c971d74d</code></a></td><td>2026-12-21T19:58:05Z</td><td>Hourly proof 2026-12-21T19:58:05Z</td></tr>
+            <tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/commit/78210c82"><code>78210c82</code></a></td><td>2026-12-21T19:56:14Z</td><td>Hourly proof 2026-12-21T19:56:14Z</td></tr>
+            <tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/commit/7ea0ba2c"><code>7ea0ba2c</code></a></td><td>2026-12-21T19:53:18Z</td><td>Hourly proof 2026-12-21T19:53:18Z</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- SIXTH SECTION: TECHNICAL DETAILS ("HOW IT WORKS") -->
     <section>
       <h2>How it works (Technical Architecture)</h2>
@@ -465,10 +483,34 @@
           `<a class="tx-link" target="_blank" rel="noopener" href="${el.multiProbe}">Multi-Actor probe tx (${data.liveProbe.multiActorResult.passed ? "PASSED" : "REJECTED code=" + data.liveProbe.multiActorResult.failureCode}) ↗</a>`
         ].join(" ");
       }
-      refreshStats();
-    };
+      async function refreshProofHistory() {
+      try {
+        const d = await (await fetch("/api/proof-history")).json();
+        if (Array.isArray(d.runs) && d.runs.length) {
+          document.getElementById("proofHistoryBody").innerHTML = d.runs
+            .map((r) => `<tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="${r.url}"><code>${r.sha}</code></a></td><td>${r.date}</td><td>${r.message}</td></tr>`)
+            .join("");
+        }
+      } catch {}
+    }
 
     refreshStats();
+    refreshProofHistory();
+    };
+
+    async function refreshProofHistory() {
+      try {
+        const d = await (await fetch("/api/proof-history")).json();
+        if (Array.isArray(d.runs) && d.runs.length) {
+          document.getElementById("proofHistoryBody").innerHTML = d.runs
+            .map((r) => `<tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="${r.url}"><code>${r.sha}</code></a></td><td>${r.date}</td><td>${r.message}</td></tr>`)
+            .join("");
+        }
+      } catch {}
+    }
+
+    refreshStats();
+    refreshProofHistory();
   </script>
 </body>
 </html>

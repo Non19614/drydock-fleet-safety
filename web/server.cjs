@@ -30,8 +30,58 @@ const MAX_BYTES = Number(process.env.MAX_WASM_BYTES || 64 * 1024); // 64 KiB str
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_MIN = Number(process.env.RATE_MAX_PER_MIN || 3);
 const MAX_CONCURRENT_PROBES = Number(process.env.MAX_CONCURRENT_PROBES || 1);
+const MAX_QUEUE_DEPTH = Number(process.env.MAX_QUEUE_DEPTH || 3);
 const FRIENDBOT_URL = process.env.FRIENDBOT_URL || "https://friendbot.stellar.org";
+const PROOF_REPO = process.env.PROOF_REPO || "Non19614/drydock-fleet-safety";
+// Optional pre-funded Testnet reserve key (cuts Friendbot dependence when set; never logged)
+const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
+
 let activeProbes = 0;
+const probeQueue = [];
+let proofCache = { at: 0, items: [] };
+
+function acquireProbeSlot() {
+  if (activeProbes < MAX_CONCURRENT_PROBES) {
+    activeProbes++;
+    return Promise.resolve();
+  }
+  if (probeQueue.length >= MAX_QUEUE_DEPTH) {
+    const err = new Error(`Probe queue full (max ${MAX_QUEUE_DEPTH} waiting); retry shortly`);
+    err.statusCode = 503;
+    return Promise.reject(err);
+  }
+  return new Promise((resolve) => probeQueue.push(resolve));
+}
+
+function releaseProbeSlot() {
+  if (probeQueue.length > 0) {
+    const next = probeQueue.shift();
+    next();
+  } else {
+    activeProbes = Math.max(0, activeProbes - 1);
+  }
+}
+
+async function fetchProofBranchHistory() {
+  if (Date.now() - proofCache.at < 60_000 && proofCache.items.length) return proofCache.items;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${PROOF_REPO}/commits?sha=proof&per_page=10`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "drydock-web/1.0" },
+    });
+    if (!r.ok) return proofCache.items;
+    const commits = await r.json();
+    const items = (Array.isArray(commits) ? commits : []).map((c) => ({
+      sha: c.sha.slice(0, 8),
+      date: c.commit?.author?.date || "",
+      message: c.commit?.message || "",
+      url: c.html_url,
+    }));
+    proofCache = { at: Date.now(), items };
+    return items;
+  } catch {
+    return proofCache.items;
+  }
+}
 const NET = Networks.TESTNET;
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 const XLM_SAC = Asset.native().contractId(NET);
@@ -120,6 +170,32 @@ async function fundWithBackoff(pubKey, maxRetries = 4) {
   }
 }
 
+async function fundAccounts(adminPub, alicePub) {
+  if (RESERVE_SECRET_KEY) {
+    // Pre-funded Testnet reserve path: 1 classic createAccount tx funds both disposable accounts without Friendbot!
+    const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+    const acct = await serverRpc.getAccount(reserve.publicKey());
+    const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
+      .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "100" }))
+      .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: "100" }))
+      .setTimeout(60)
+      .build();
+    tx.sign(reserve);
+    const sent = await serverRpc.sendTransaction(tx);
+    if (sent.status !== "ERROR") {
+      for (let i = 0; i < 30; i++) {
+        await sleep(1200);
+        const g = await serverRpc.getTransaction(sent.hash);
+        if (g.status === "SUCCESS") return "prefunded_reserve";
+      }
+    }
+  }
+  await fundWithBackoff(adminPub);
+  await fundWithBackoff(alicePub);
+  await sleep(4000);
+  return "friendbot";
+}
+
 async function runLiveTestnetProbe(candidateWasmBuf) {
   const admin = Keypair.random();
   const alice = Keypair.random();
@@ -127,10 +203,7 @@ async function runLiveTestnetProbe(candidateWasmBuf) {
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
 
-  // Fund disposable Testnet accounts via Friendbot (with 429 exponential backoff)
-  await fundWithBackoff(admin.publicKey());
-  await fundWithBackoff(alice.publicKey());
-  await sleep(4000);
+  const fundingSource = await fundAccounts(admin.publicKey(), alice.publicKey());
 
   const v1Buf = fs.readFileSync(path.join(__dirname, "../wasm/vault_v1.wasm"));
   const mgrBuf = fs.readFileSync(path.join(__dirname, "../wasm/fleet_manager.wasm"));
@@ -197,6 +270,7 @@ async function runLiveTestnetProbe(candidateWasmBuf) {
 
   return {
     network: "Stellar Testnet (Protocol 30)",
+    fundingSource,
     disposableManagers: { naive: depNaive.retval, multiActor: depMulti.retval },
     txs: {
       uploadCandidate: upCand.hash,
@@ -228,17 +302,28 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && req.url === "/api/stats") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ...stats, limits: { maxBytes: MAX_BYTES, rateMaxPerMin: RATE_MAX_PER_MIN } }));
+    return res.end(
+      JSON.stringify({
+        ...stats,
+        queueDepth: probeQueue.length,
+        activeProbes,
+        fundingMode: RESERVE_SECRET_KEY ? "prefunded_reserve" : "friendbot_with_backoff",
+        limits: { maxBytes: MAX_BYTES, rateMaxPerMin: RATE_MAX_PER_MIN, maxQueueDepth: MAX_QUEUE_DEPTH },
+      })
+    );
+  }
+  if (req.method === "GET" && req.url === "/api/proof-history") {
+    fetchProofBranchHistory().then((items) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ repo: PROOF_REPO, branch: "proof", runs: items }));
+    });
+    return;
   }
   if (req.method === "POST" && req.url === "/api/probe") {
     const ip = req.socket.remoteAddress || "unknown";
     if (!checkRate(ip)) {
       res.writeHead(429, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ error: "Rate limit exceeded (max 3 probes/min)" }));
-    }
-    if (activeProbes >= MAX_CONCURRENT_PROBES) {
-      res.writeHead(503, { "Content-Type": "application/json", "Retry-After": "15" });
-      return res.end(JSON.stringify({ error: "Another live Testnet probe is running; retry in 15s" }));
     }
     const chunks = [];
     let total = 0;
@@ -261,13 +346,18 @@ const server = http.createServer((req, res) => {
         res.writeHead(400, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ error: "Invalid WASM magic header" }));
       }
-      activeProbes++;
+      try {
+        await acquireProbeSlot();
+      } catch (e) {
+        res.writeHead(e.statusCode || 503, { "Content-Type": "application/json", "Retry-After": "15" });
+        return res.end(JSON.stringify({ error: e.message }));
+      }
       try {
         const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
         const sourceRepo = parseSourceRepoFromWasm(buf);
         const gh = sourceRepo ? await checkGithubAttestation(sourceRepo, sha256) : { attested: false, count: 0 };
 
-        // Run REAL disposable fleet probe on Stellar Testnet (Friendbot + Naive vs Multi-Actor)
+        // Run REAL disposable fleet probe on Stellar Testnet (reserve or Friendbot + Naive vs Multi-Actor)
         const liveProbe = await runLiveTestnetProbe(buf);
         const verdict = !liveProbe.multiActorResult.passed
           ? "REJECTED_MULTI_ACTOR_CANARY"
@@ -298,7 +388,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(code, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: e.message || String(e) }));
       } finally {
-        activeProbes--;
+        releaseProbeSlot();
       }
     });
     return;

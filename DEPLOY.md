@@ -23,13 +23,17 @@ docker run -p 3085:3085 --env-file .env drydock-probe
 | `FRIENDBOT_URL` | `https://friendbot.stellar.org` | Testnet Friendbot faucet URL |
 | `MAX_WASM_BYTES` | `65536` | Strict upload size cap (`64 KiB`, returns `413`) |
 | `RATE_MAX_PER_MIN` | `3` | Per-IP rate limit per 60s window (returns `429`) |
-| `MAX_CONCURRENT_PROBES` | `1` | Global in-flight probe cap (returns `503` + `Retry-After: 15`) |
+| `MAX_CONCURRENT_PROBES` | `1` | Global in-flight probe cap |
+| `MAX_QUEUE_DEPTH` | `3` | Short FIFO queue for burst visitors before returning `503` + `Retry-After: 15` |
+| `RESERVE_SECRET_KEY` | *(unset)* | Optional pre-funded Testnet Stellar secret (`S...`) to fund disposable probe accounts in 1 classic `createAccount` tx instead of Friendbot (auto-falls back to Friendbot if unset or low balance) |
+| `PROOF_BRANCH_REPO` | `Non19614/drydock-fleet-safety` | GitHub repo whose `proof` branch supplies the last 10 automated proof runs (`GET /api/proof-history`, cached 60s) |
 
 ## Abuse & Friendbot Rate-Limit Controls (Built Into `web/server.cjs`)
 1. **Strict 64 KiB streaming byte cap:** Aborts request and returns `HTTP 413` before buffering oversized payloads.
 2. **Per-IP rate limit (`3/min`):** Sliding 60-second window returning `HTTP 429`.
-3. **Global concurrency limit (`MAX_CONCURRENT_PROBES=1`):** Prevents parallel bursts from exhausting Friendbot or RAM (`HTTP 503` with `Retry-After: 15`).
-4. **Friendbot 429/5xx exponential backoff:** `fundWithBackoff()` retries up to 4 times (`2s → 4s → 8s → 16s`) and surfaces `HTTP 503` cleanly if Friendbot remains throttled.
+3. **Global concurrency limit + short FIFO queue (`MAX_CONCURRENT_PROBES=1`, `MAX_QUEUE_DEPTH=3`):** Absorbs short bursts cleanly instead of immediately throwing `503`, and returns `HTTP 503` with `Retry-After: 15` only when the queue is full.
+4. **Optional pre-funded Testnet reserve (`RESERVE_SECRET_KEY`):** Cuts Friendbot dependence by funding both disposable accounts (`admin` + `alice`) with 100 XLM each in a single Testnet `createAccount` transaction; falls back transparently to `fundWithBackoff()` if unset or depleted.
+5. **Friendbot 429/5xx exponential backoff:** `fundWithBackoff()` retries up to 4 times (`2s → 4s → 8s → 16s`) and surfaces `HTTP 503` cleanly if Friendbot remains throttled.
 
 ## Hosting Cost Options (Check Before Approving)
 
