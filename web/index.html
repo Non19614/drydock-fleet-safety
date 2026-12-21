@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="drydock-api-base" content="" />
   <title>Drydock — Stop Bad Updates Before They Touch Customer Money</title>
   <style>
     :root {
@@ -311,6 +312,15 @@
             <tr><td>B15</td><td>Timestamp window bomb</td><td>MISS</td><td>MISS</td><td>MISS</td><td>SEP-55 / Veto / Exit*</td></tr>
           </tbody>
         </table>
+        <h3 style="margin:1.1rem 0 0.35rem;font-size:0.98rem;">Smart-Account Fleet Trojans (CustomAccountInterface <code>__check_auth</code>)</h3>
+        <table>
+          <thead><tr><th>ID</th><th>Smart-Account Trojan Variant</th><th><code>probe_canary</code></th><th><code>prove_auth_bypass</code> (Option A)</th><th>Stopping Layer</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>Broken <code>verify_auth</code> + <code>__check_auth</code></td><td><b>CATCH (#8)</b></td><td><b>CATCH (paused)</b></td><td>Canary + Permissionless Fraud-Proof</td></tr>
+            <tr><td>A2</td><td>Probe-aware (<code>verify_auth</code> honest, <code>__check_auth</code> accepts any sig)</td><td>MISS (fooled)</td><td><b>CATCH (paused)</b></td><td>Permissionless <code>prove_auth_bypass</code> (liveness)</td></tr>
+            <tr><td>A3</td><td>Address-targeted (honest on canary address, permissive on prod)</td><td>MISS</td><td>MISS (recorded)</td><td>SEP-55 / Guardian Veto / Timelock Exit*</td></tr>
+          </tbody>
+        </table>
       </details>
     </section>
 
@@ -340,6 +350,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;margin-bottom:0.85rem;">
           <input type="file" id="file" accept=".wasm" style="color:var(--text);" />
           <button id="go">Probe on Testnet</button>
+          <span id="serverStatus" style="font-size:0.84rem;padding:0.2rem 0.55rem;border-radius:999px;border:1px solid var(--border);color:var(--amber);">Probe server: waking up…</span>
           <span id="uploadSummary" style="color:var(--muted);font-size:0.86rem;"></span>
         </div>
         <div id="probeLinks" style="margin-bottom:0.65rem;display:flex;flex-wrap:wrap;gap:0.85rem;"></div>
@@ -395,39 +406,74 @@
 
   <script>
     const EXPLORER = "https://stellar.expert/explorer/testnet/tx/";
+    const metaApi = document.querySelector('meta[name="drydock-api-base"]')?.content?.trim() || "";
+    const queryApi = new URLSearchParams(location.search).get("api") || "";
+    const API_BASE = (window.DRYDOCK_API_BASE || queryApi || metaApi || "").replace(/\/$/, "");
+    let serverAwake = false;
+
+    async function wakeProbeServer(maxAttempts = 3) {
+      const badge = document.getElementById("serverStatus");
+      badge.textContent = "Probe server: waking up… (cold start may take ~20–45s)";
+      badge.style.color = "var(--amber)";
+      for (let i = 0; i < maxAttempts; i++) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 18000);
+          const r = await fetch(`${API_BASE}/api/health`, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (r.ok) {
+            const h = await r.json();
+            serverAwake = true;
+            badge.textContent = `Probe server: ready (${h.fundingMode || "online"}, queue=${h.queueDepth ?? 0})`;
+            badge.style.color = "var(--green)";
+            return true;
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      badge.textContent = "Probe server: offline or sleeping (set ?api=https://<render-url>)";
+      badge.style.color = "var(--muted)";
+      return false;
+    }
 
     async function refreshStats() {
       try {
-        const s = await (await fetch("/api/stats")).json();
+        const s = await (await fetch(`${API_BASE}/api/stats`)).json();
         if (s.trojanSuite) {
           document.getElementById("cMultiCaught").textContent = `${s.trojanSuite.multiUserCheck.caught} / ${s.trojanSuite.total}`;
-          document.getElementById("cMultiMissed").textContent = `${s.trojanSuite.multiUserCheck.missed} / ${s.trojanSuite.total}`;
           document.getElementById("cNaiveCaught").textContent = `${s.trojanSuite.usualSelfTest.caught} / ${s.trojanSuite.total}`;
         }
         document.getElementById("cUploads").textContent = String(s.totalProbed ?? 0);
         document.getElementById("uploadSummary").textContent =
           `Passed: ${s.passed ?? 0} · Rejected: ${s.rejected ?? 0}`;
-        if (s.receipts) {
-          if (s.receipts.naiveDrainTx) {
-            const el = document.getElementById("naiveTxLink");
-            el.href = EXPLORER + s.receipts.naiveDrainTx;
-            el.textContent = `View live Testnet drain receipt (${s.receipts.naiveDrainTx.slice(0, 8)}…) ↗`;
+      } catch {}
+    }
+
+    async function refreshProofHistory() {
+      try {
+        let runs = [];
+        try {
+          const d = await (await fetch(`${API_BASE}/api/proof-history`)).json();
+          if (Array.isArray(d.runs)) runs = d.runs;
+        } catch {}
+        if (!runs.length) {
+          const gh = await fetch("https://api.github.com/repos/Non19614/drydock-fleet-safety/commits?sha=proof&per_page=10", {
+            headers: { Accept: "application/vnd.github+json" },
+          });
+          if (gh.ok) {
+            const arr = await gh.json();
+            runs = (Array.isArray(arr) ? arr : []).map((c) => ({
+              sha: c.sha.slice(0, 8),
+              date: c.commit?.author?.date || "",
+              message: c.commit?.message || "",
+              url: c.html_url,
+            }));
           }
-          if (s.receipts.multiRejectTx) {
-            const el = document.getElementById("multiTxLink");
-            el.href = EXPLORER + s.receipts.multiRejectTx;
-            el.textContent = `View live Testnet rejection receipt (${s.receipts.multiRejectTx.slice(0, 8)}…) ↗`;
-          }
-          if (s.receipts.userExitTx) {
-            const el = document.getElementById("exitTxLink");
-            el.href = EXPLORER + s.receipts.userExitTx;
-            el.textContent = `Verified user exit receipt (${s.receipts.userExitTx.slice(0, 8)}…) ↗`;
-          }
-          if (s.receipts.guardianVetoTx) {
-            const el = document.getElementById("vetoTxLink");
-            el.href = EXPLORER + s.receipts.guardianVetoTx;
-            el.textContent = `Verified guardian veto receipt (${s.receipts.guardianVetoTx.slice(0, 8)}…) ↗`;
-          }
+        }
+        if (runs.length) {
+          document.getElementById("proofHistoryBody").innerHTML = runs
+            .map((r) => `<tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="${r.url}"><code>${r.sha}</code></a></td><td>${r.date}</td><td>${r.message}</td></tr>`)
+            .join("");
         }
       } catch {}
     }
@@ -471,8 +517,16 @@
       const out = document.getElementById("out");
       const links = document.getElementById("probeLinks");
       links.innerHTML = "";
+      if (!serverAwake) {
+        out.textContent = "Waking the probe server (Render free tier cold start, ~20–45s)...";
+        const ok = await wakeProbeServer(3);
+        if (!ok) {
+          out.textContent = "Probe server did not respond. Set ?api=https://<your-render-service>.onrender.com or run locally with `node web/server.cjs`.";
+          return;
+        }
+      }
       out.textContent = `Deploying disposable Testnet fleet & probing ${f.name} (${f.size} bytes) — ~35-55s...`;
-      const r = await fetch("/api/probe", { method: "POST", body: await f.arrayBuffer() });
+      const r = await fetch(`${API_BASE}/api/probe`, { method: "POST", body: await f.arrayBuffer() });
       const data = await r.json();
       out.textContent = JSON.stringify(data, null, 2);
       if (data.liveProbe?.explorerLinks) {
@@ -483,33 +537,11 @@
           `<a class="tx-link" target="_blank" rel="noopener" href="${el.multiProbe}">Multi-Actor probe tx (${data.liveProbe.multiActorResult.passed ? "PASSED" : "REJECTED code=" + data.liveProbe.multiActorResult.failureCode}) ↗</a>`
         ].join(" ");
       }
-      async function refreshProofHistory() {
-      try {
-        const d = await (await fetch("/api/proof-history")).json();
-        if (Array.isArray(d.runs) && d.runs.length) {
-          document.getElementById("proofHistoryBody").innerHTML = d.runs
-            .map((r) => `<tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="${r.url}"><code>${r.sha}</code></a></td><td>${r.date}</td><td>${r.message}</td></tr>`)
-            .join("");
-        }
-      } catch {}
-    }
-
-    refreshStats();
-    refreshProofHistory();
+      refreshStats();
+      refreshProofHistory();
     };
 
-    async function refreshProofHistory() {
-      try {
-        const d = await (await fetch("/api/proof-history")).json();
-        if (Array.isArray(d.runs) && d.runs.length) {
-          document.getElementById("proofHistoryBody").innerHTML = d.runs
-            .map((r) => `<tr><td><a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="${r.url}"><code>${r.sha}</code></a></td><td>${r.date}</td><td>${r.message}</td></tr>`)
-            .join("");
-        }
-      } catch {}
-    }
-
-    refreshStats();
+    wakeProbeServer(2).then(() => refreshStats());
     refreshProofHistory();
   </script>
 </body>

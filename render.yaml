@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: drydock-probe-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node web/server.cjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3085"
+      - key: CORS_ORIGIN
+        value: "https://drydock-fleet-safety.vercel.app"
+      - key: MAX_WASM_BYTES
+        value: "65536"
+      - key: RATE_MAX_PER_MIN
+        value: "3"
+      - key: MAX_CONCURRENT_PROBES
+        value: "1"
+      - key: MAX_QUEUE_DEPTH
+        value: "3"
+      - key: RESERVE_SECRET_KEY
+        sync: false

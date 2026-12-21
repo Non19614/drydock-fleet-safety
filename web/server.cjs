@@ -33,8 +33,15 @@ const MAX_CONCURRENT_PROBES = Number(process.env.MAX_CONCURRENT_PROBES || 1);
 const MAX_QUEUE_DEPTH = Number(process.env.MAX_QUEUE_DEPTH || 3);
 const FRIENDBOT_URL = process.env.FRIENDBOT_URL || "https://friendbot.stellar.org";
 const PROOF_REPO = process.env.PROOF_REPO || "Non19614/drydock-fleet-safety";
+const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
 // Optional pre-funded Testnet reserve key (cuts Friendbot dependence when set; never logged)
 const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
+
+function setCors(res) {
+  res.setHeader("Access-Control-Allow-Origin", CORS_ORIGIN);
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
 
 let activeProbes = 0;
 const probeQueue = [];
@@ -296,6 +303,22 @@ async function runLiveTestnetProbe(candidateWasmBuf) {
 }
 
 const server = http.createServer((req, res) => {
+  setCors(res);
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    return res.end();
+  }
+  if (req.method === "GET" && req.url === "/api/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(
+      JSON.stringify({
+        ok: true,
+        queueDepth: probeQueue.length,
+        activeProbes,
+        fundingMode: RESERVE_SECRET_KEY ? "prefunded_reserve" : "friendbot_with_backoff",
+      })
+    );
+  }
   if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(fs.readFileSync(path.join(__dirname, "index.html")));
