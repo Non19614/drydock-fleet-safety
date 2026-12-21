@@ -220,3 +220,129 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     nmgr.promote_prod(&v2_good);
     assert_eq!(nmgr.prod_wasm(), v2_good);
 }
+
+#[test]
+fn cancel_guardian_rotation_happy_path_and_nonce_increment() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 20_000);
+
+    let admin = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer).address();
+    let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
+    let (pq_pk_raw, pq_sk) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk = BytesN::from_array(&env, &pq_pk_raw.into_bytes());
+    let (pq_pk2_raw, _pq_sk2) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk2 = BytesN::from_array(&env, &pq_pk2_raw.into_bytes());
+    let ed_pk = BytesN::from_array(&env, &[7u8; 32]);
+    let repo_hash = BytesN::from_array(&env, &[0x33u8; 32]);
+
+    let mgr_id = env.register(
+        FleetSafetyManager,
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &false),
+    );
+    let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
+
+    // No pending rotation -> cancel fails with NoPendingRotation
+    assert_eq!(
+        mgr.try_cancel_guardian_rotation(&0, &BytesN::from_array(&env, &[0u8; 2420])),
+        Err(Ok(fleet_manager::ManagerError::NoPendingRotation))
+    );
+
+    let xdr_b = mgr_id.to_xdr(&env);
+    let mut tmp = std::vec![0u8; xdr_b.len() as usize];
+    xdr_b.copy_into_slice(&mut tmp);
+    let net_id: [u8; 32] = env.ledger().network_id().into();
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+
+    // Propose rotation at nonce=0 -> guardian_nonce becomes 1
+    let mut rot_msg = std::vec::Vec::new();
+    rot_msg.extend_from_slice(b"DRYDOCK_ROTATE_GUARDIAN_V2");
+    rot_msg.extend_from_slice(&tmp);
+    rot_msg.extend_from_slice(&net_id);
+    rot_msg.extend_from_slice(&0u64.to_be_bytes());
+    rot_msg.extend_from_slice(&pk2_hash.to_array());
+    let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
+    mgr.propose_guardian_rotation(&pq_pk2, &0, &rot_sig);
+    assert_eq!(mgr.guardian_nonce(), 1);
+
+    // Cancel rotation at nonce=1 -> guardian_nonce MUST become 2 (kills +1 -> -1 and +1 -> *1)
+    let mut can_msg = std::vec::Vec::new();
+    can_msg.extend_from_slice(b"DRYDOCK_CANCEL_ROTATION_V2");
+    can_msg.extend_from_slice(&tmp);
+    can_msg.extend_from_slice(&net_id);
+    can_msg.extend_from_slice(&1u64.to_be_bytes());
+    can_msg.extend_from_slice(&pk2_hash.to_array());
+    let can_sig = BytesN::from_array(&env, &pq_sk.try_sign(&can_msg, &[]).unwrap());
+    mgr.cancel_guardian_rotation(&1, &can_sig);
+    assert_eq!(mgr.guardian_nonce(), 2);
+
+    // Pending rotation MUST be removed (even after timelock elapses, execute fails)
+    env.ledger().with_mut(|l| l.timestamp = 20_100);
+    assert_eq!(
+        mgr.try_execute_guardian_rotation(),
+        Err(Ok(fleet_manager::ManagerError::NoPendingRotation))
+    );
+}
+
+#[test]
+fn cancel_guardian_rotation_rejects_wrong_nonce_and_bad_sig() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 30_000);
+
+    let admin = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer).address();
+    let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
+    let (pq_pk_raw, pq_sk) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk = BytesN::from_array(&env, &pq_pk_raw.into_bytes());
+    let (pq_pk2_raw, pq_sk2) = ml_dsa_44::try_keygen().unwrap();
+    let pq_pk2 = BytesN::from_array(&env, &pq_pk2_raw.into_bytes());
+    let ed_pk = BytesN::from_array(&env, &[7u8; 32]);
+    let repo_hash = BytesN::from_array(&env, &[0x33u8; 32]);
+
+    let mgr_id = env.register(
+        FleetSafetyManager,
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &false),
+    );
+    let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
+
+    let xdr_b = mgr_id.to_xdr(&env);
+    let mut tmp = std::vec![0u8; xdr_b.len() as usize];
+    xdr_b.copy_into_slice(&mut tmp);
+    let net_id: [u8; 32] = env.ledger().network_id().into();
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+
+    // Propose rotation at nonce=0 -> expected_nonce becomes 1
+    let mut rot_msg = std::vec::Vec::new();
+    rot_msg.extend_from_slice(b"DRYDOCK_ROTATE_GUARDIAN_V2");
+    rot_msg.extend_from_slice(&tmp);
+    rot_msg.extend_from_slice(&net_id);
+    rot_msg.extend_from_slice(&0u64.to_be_bytes());
+    rot_msg.extend_from_slice(&pk2_hash.to_array());
+    let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
+    mgr.propose_guardian_rotation(&pq_pk2, &0, &rot_sig);
+
+    // Wrong nonces (0 and 2) MUST be rejected with InvalidNonce (kills != -> ==)
+    assert_eq!(
+        mgr.try_cancel_guardian_rotation(&0, &BytesN::from_array(&env, &[0u8; 2420])),
+        Err(Ok(fleet_manager::ManagerError::InvalidNonce))
+    );
+    assert_eq!(
+        mgr.try_cancel_guardian_rotation(&2, &BytesN::from_array(&env, &[0u8; 2420])),
+        Err(Ok(fleet_manager::ManagerError::InvalidNonce))
+    );
+
+    // Valid nonce (1) signed by WRONG guardian key (pq_sk2 instead of current pq_sk) MUST fail
+    let mut bad_msg = std::vec::Vec::new();
+    bad_msg.extend_from_slice(b"DRYDOCK_CANCEL_ROTATION_V2");
+    bad_msg.extend_from_slice(&tmp);
+    bad_msg.extend_from_slice(&net_id);
+    bad_msg.extend_from_slice(&1u64.to_be_bytes());
+    bad_msg.extend_from_slice(&pk2_hash.to_array());
+    let bad_sig = BytesN::from_array(&env, &pq_sk2.try_sign(&bad_msg, &[]).unwrap());
+    assert!(mgr.try_cancel_guardian_rotation(&1, &bad_sig).is_err());
+    assert_eq!(mgr.guardian_nonce(), 1);
+}
