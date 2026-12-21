@@ -3,7 +3,7 @@
 - **Project Creation Date:** `2026-12-21` (strictly within the Stellar Hacks: Full Orbit hackathon window, after `2026-12-14`).
 - **Pre-Hackathon Code Reused:** **None.** Zero source files in `fleet-safety/` predate `2026-12-21`.
 - **Git History Squash Notice:**
-  - On **`2026-12-21T20:15Z`** (commit `f6e47a3`), the `main` branch history was squashed into a single clean root commit via `git checkout --orphan` to permanently purge an earlier comparison fixture (`wasm/real_target_manager.wasm`, `scripts/real-target-test.cjs`, `real-target-proof.json`) and accidental `test_snapshots/` artifacts from git history.
+  - On **`2026-12-21T20:15Z`** (commit `f6e47a3`), the `main` branch history was squashed into a single root commit via `git checkout --orphan` to remove earlier scratch comparison scripts and generated `test_snapshots/` directories from the repository history before opening the repo publicly.
   - **No commits were backdated.** All commits after `f6e47a3` are recorded normally in small, incremental commits.
 - **Milestone Timeline (All Dates UTC):**
   - `2026-12-21` (M0–M1): Initial CAP-0085 `FleetSafetyManager`, `vault-v1` / `vault-v2-good` / `vault-v2-trojan`, live Testnet trojan separation (`Naive` vs `MultiActor`), and fee crossover measurements (`N = 5, 50`).
