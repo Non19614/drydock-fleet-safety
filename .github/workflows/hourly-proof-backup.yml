@@ -1,0 +1,45 @@
+name: Backup Half-Hour Proof & Heartbeat Keeper
+
+on:
+  schedule:
+    - cron: "30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check if proof branch updated within last 55m; run fresh proof if stale
+        run: |
+          git fetch origin proof || true
+          LAST_TS=$(git log -1 --format=%ct origin/proof 2>/dev/null || echo 0)
+          NOW_TS=$(date -u +%s)
+          AGE=$((NOW_TS - LAST_TS))
+          echo "Last proof branch commit age: ${AGE}s"
+          if [ "$AGE" -lt 3300 ]; then
+            echo "Primary hourly-proof.yml already committed recently; skipping duplicate run."
+            exit 0
+          fi
+          node scripts/judge-verify.cjs --fresh | tee /tmp/hourly-run.log
+          node scripts/keeper.cjs > /tmp/heartbeat.json
+          git config user.name "drydock-backup-keeper"
+          git config user.email "bot@drydock.local"
+          if git show-ref --verify --quiet refs/remotes/origin/proof; then
+            git checkout -f -B proof origin/proof
+          else
+            git checkout --orphan proof
+            git rm -rf --cached . || true
+          fi
+          cp /tmp/hourly-run.log hourly-run.log
+          cp /tmp/heartbeat.json heartbeat.json
+          git add -f hourly-run.log heartbeat.json
+          git commit -m "Backup keeper proof $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push origin proof
