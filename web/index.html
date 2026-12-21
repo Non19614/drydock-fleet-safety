@@ -362,7 +362,7 @@
     <section>
       <h2>Last 10 Automated Proof Runs (<code class="mono">proof</code> Branch)</h2>
       <p class="sec-sub">
-        Public on-chain verification logs committed automatically to the <a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/tree/proof"><code>proof</code> branch ↗</a> (falls back to recorded commits if offline).
+        Public on-chain verification logs committed to the <a class="tx-link" style="margin:0;" target="_blank" rel="noopener" href="https://github.com/Non19614/drydock-fleet-safety/tree/proof"><code>proof</code> branch ↗</a>. Runs are dispatched by a 1-minute GitHub Actions heartbeat workflow (<code>heartbeat.yml</code>) because GitHub's built-in <code>on: schedule</code> cron dropped scheduled runs on this repository, with <code>hourly-proof-backup.yml</code> as a deduplicated second layer. Any failed runs stay in the public Actions log with an incident note.
       </p>
       <div class="card">
         <table>

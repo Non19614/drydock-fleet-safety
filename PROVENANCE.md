@@ -9,6 +9,9 @@
   - `2026-12-21` (M0–M1): Initial CAP-0085 `FleetSafetyManager`, `vault-v1` / `vault-v2-good` / `vault-v2-trojan`, live Testnet trojan separation (`Naive` vs `MultiActor`), and fee crossover measurements (`N = 5, 50`).
   - `2026-12-21` (M2–M3): Mandatory post-probe timelock, permissionless `v1` user exit, CAP-0087 ML-DSA-44 guardian veto/unpause, 1-tx atomic rollback, and SEP-55 Ed25519 attestation gate.
   - `2026-12-21` (M4–M7): 31 labelled synthetic trojans (`T1–T16` + 15 blind-agent `B01–B15`), 2,000-sequence `proptest`, domain-separated V2 signed messages, `expected_repo_hash` pinning, two-step timelocked guardian key rotation, smart-account fleet (`account-fleet` / `account-fleet-v2` / `account-fleet-v2-trojan` / `account-fleet-manager`), live Testnet disposable-fleet web probe (`web/server.cjs`), `cargo-mutants` (`86/97 = 88.7%` killed), public repo + green `ci.yml` + `hourly-proof.yml`.
+- **Automated Proof Dispatch & Incident Log:**
+  - Hourly live Testnet proofs (`hourly-proof.yml`) and 15-minute permissionless fraud-proof keeper runs (`auth-bypass-keeper.yml`) are dispatched by `.github/workflows/heartbeat.yml` (which wakes once per minute and chains a successor before GitHub's 6-hour job limit) because GitHub Actions `on: schedule` dropped scheduled cron runs on this repository. `.github/workflows/hourly-proof-backup.yml` remains enabled as a deduplicated second layer.
+  - Failed runs are kept openly in GitHub Actions history with a short incident note rather than deleted or hidden.
 - **Direct Open-Source Dependencies & Licenses:**
   - `soroban-sdk = "=30.1.0"` — Apache-2.0
   - `@stellar/stellar-sdk = "17.5.0"` — Apache-2.0

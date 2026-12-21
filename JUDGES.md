@@ -88,6 +88,7 @@ Standalone `upgrade()` measured at **3,946 stroops/vault** (`550,802` CPU/vault)
 - `node scripts/keeper.cjs`: **PASS** (live Testnet heartbeat).
 - `node sdk/ts/test.cjs`: **PASS** (7/7 SDK V2 builders).
 - **`cargo-mutants` (`v27.1.0` on `fleet-manager`, `account-fleet`, `account-fleet-manager`):** Round 1: `22 caught / 76 missed / 17 unviable` (`22.4%`). Round 2: `72 caught / 10 missed / 33 unviable` (`87.8%`). **Final Round 3 (after adding repo-hash pinning, guardian rotation, and full account-fleet gate): `150 tested — 86 caught / 11 missed / 53 unviable` (`88.7%` kill rate; `100%` on `account-fleet-manager`)**.
+- **Automated Proof Cadence (`proof` Branch):** Hourly live Testnet runs (`hourly-proof.yml`) and 15-minute `prove_auth_bypass` keeper runs (`auth-bypass-keeper.yml`) are dispatched by `.github/workflows/heartbeat.yml` via `gh workflow run` (`GITHUB_TOKEN`) because GitHub Actions `on: schedule` dropped scheduled cron runs on this repository; `.github/workflows/hourly-proof-backup.yml` remains as a deduplicated second layer. Failed runs are left in the log with an incident note.
 - **Reviewed by a separate AI agent** ([AUDIT.md](AUDIT.md)) — not a formal human security audit.
 
 ---
