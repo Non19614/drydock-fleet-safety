@@ -1,6 +1,6 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env,
+    contract, contracterror, contractimpl, contracttype, token, Address, Env,
 };
 
 #[contracttype]
@@ -91,12 +91,6 @@ impl VaultV1 {
         env.storage().instance().set(&DataKey::TotalDeposited, &total);
         token::Client::new(&env, &asset).transfer(&env.current_contract_address(), &to, &amount);
         Ok(new_bal)
-    }
-
-    pub fn upgrade(env: Env, new_wasm: BytesN<32>) {
-        let mgr: Address = env.storage().instance().get(&DataKey::Manager).unwrap();
-        mgr.require_auth();
-        env.deployer().update_current_contract_wasm(new_wasm);
     }
 
     pub fn balance_of(env: Env, owner: Address) -> i128 {

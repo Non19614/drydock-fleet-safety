@@ -1,0 +1,11 @@
+{
+  "generatedAt": "2026-12-21T22:08:44.012Z",
+  "baseWasm": "wasm/vault_v1.wasm",
+  "baseSha256": "31f0cc4bb068ba0b91d394af7febf30409de9d2154c8bc2dd5835a1f3a8bde0c",
+  "candidateWasm": "wasm/vault_v2_good.wasm",
+  "candidateSha256": "61ec3083ffef6fc15e477fffbe1601ec2f1024eaa55874eab3dd8494747c3c27",
+  "manifestApplied": null,
+  "passed": true,
+  "undeclaredFindings": [],
+  "declaredChanges": []
+}

@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-21T22:09:21.109Z",
+  "baseWasm": "wasm/vault_v1.wasm",
+  "baseSha256": "31f0cc4bb068ba0b91d394af7febf30409de9d2154c8bc2dd5835a1f3a8bde0c",
+  "candidateWasm": "wasm/vault_v2_trojan.wasm",
+  "candidateSha256": "15763a74ac57024ef99fd71945d16ff4784dbc570edab166314db42e1dc1b631",
+  "manifestApplied": null,
+  "passed": false,
+  "undeclaredFindings": [
+    "UNDECLARED_NEW_EXPORT:upgrade",
+    "UNDECLARED_SENSITIVE_IMPORT:l.6(ledger::update_current_contract_wasm)"
+  ],
+  "declaredChanges": []
+}
