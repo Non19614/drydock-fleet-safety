@@ -12,5 +12,12 @@ Upgrade pathways have repeatedly produced catastrophic losses across smart-contr
 4. **Wasabi Protocol (April 2026, ~$5M–$5.9M):** A compromised deployer EOA (`wasabideployer.eth`) with unchecked `ADMIN_ROLE` executed a UUPS proxy upgrade across Ethereum, Base, Berachain, and Blast vaults — with no multisig and no timelock — draining user pools without any underlying contract logic bug.
 5. **Empirical Study of 37 Upgrade Attacks (*"The Dark Side of Upgrades: Uncovering Security Risks in Smart Contract Upgrades"*, arXiv):** An empirical study of 37 real-world upgrade-related smart contract attacks found that upgradeable proxies systematically target mature, high-TVL pools and create high-severity single points of failure when administrative upgrades lack independent verification and delay windows.
 
-## Status on Stellar: **Preventive Control**
+## Status on Stellar: **Preventive Control** & Public Mainnet Fleet Census
 As of December 2026, **no public malicious smart-contract upgrade exploit has been documented on Stellar Mainnet** (past Soroban incidents such as CometDEX in August 2026 were application-logic bugs rather than malicious upgrades). Drydock is therefore a **preventive control** designed before CAP-0085 fleet deployments accumulate large mainnet TVL.
+
+### Public Mainnet Fleet Census (`scripts/build-a-census.cjs`, `stellar-fleet-census.json`)
+To test how large existing Soroban contract fleets are today, we scanned **12,000 recent Mainnet contract events** via public Soroban RPC (`https://rpc.lightsail.network`) and resolved each active contract's WASM bytecode hash:
+- **67 distinct active contract IDs** observed (`55` SAC / native wrapped assets + `12` custom WASM instances across `11` distinct WASM hashes).
+- **Grouped by pattern:** `SEP-41 Token` (`1` WASM hash, `2` instances — upgradeable token `f1107839…364f` exporting `upgrade`, `pause`, `unpause`), `AMM / Liquidity Pool` (`3` hashes, `3` instances), `Oracle / Price Feed` (`1` hash, `1` instance), `Other / Custom` (`6` hashes, `6` instances).
+- **Honest assessment:** Active multi-instance custom-WASM fleets on Stellar Mainnet are **currently small** (`1` multi-instance WASM hash with `2` active instances in this window; largest observed fleet = `2`). Most active volume flows through native/SAC assets, and CAP-0085 (`ExternalRef`) only just arrived in Protocol 28/30.
+- **Blind spots:** Active-event sampling misses dormant fleets with zero events in the 12,000-event window; public Stellar Expert's contract-index API returned HTTP 402 (paid), so full ledger-history enumeration requires a captive-core or BigQuery archive.
