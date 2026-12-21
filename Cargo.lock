@@ -24,6 +24,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "account-fleet-v2-addr-targeted-trojan"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "account-fleet-v2-probe-aware-trojan"
 version = "0.1.0"
 dependencies = [

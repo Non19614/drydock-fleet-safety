@@ -3,11 +3,10 @@
 //! stage -> probe (version >= 2, owner preserved, AND __check_auth rejects wrong signature)
 //! -> mandatory timelock -> CAP-0087 ML-DSA-44 guardian veto/unpause -> SEP-55 pinned-repo attestation -> promote.
 use soroban_sdk::{
-    auth::Context,
     contract, contracterror, contractimpl, contracttype, symbol_short, vec,
     xdr::ToXdr,
     Address, Bytes, BytesN, ContractExecutable, ContractExecutableRef, Env, IntoVal, String,
-    Symbol, Val, Vec,
+    Symbol, Val,
 };
 
 const CANARY_TAG: &str = "acct_canary";
@@ -137,16 +136,26 @@ impl AccountFleetManager {
             .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
+    /// Verifiable nothing-up-my-sleeve burned Ed25519 public key for the canary smart account:
+    /// `sha256("DRYDOCK_BURNED_CANARY_OWNER_V1" || manager_address_xdr || network_id)`.
+    /// No private key is ever generated or stored for this public key.
+    pub fn burned_canary_owner_pk(env: Env) -> BytesN<32> {
+        let mut preimage = Bytes::from_slice(&env, b"DRYDOCK_BURNED_CANARY_OWNER_V1");
+        preimage.append(&env.current_contract_address().to_xdr(&env));
+        preimage.append(&env.ledger().network_id().into());
+        env.crypto().sha256(&preimage).into()
+    }
+
     pub fn bootstrap_canary(
         env: Env,
         canary_salt: BytesN<32>,
-        canary_owner_pk: BytesN<32>,
     ) -> Result<Address, AcctMgrError> {
         let admin: Address = env.storage().instance().get(&AcctMgrKey::Admin).unwrap();
         admin.require_auth();
         if env.storage().instance().has(&AcctMgrKey::CanaryAcct) {
             return Err(AcctMgrError::AlreadyBootstrapped);
         }
+        let canary_owner_pk = Self::burned_canary_owner_pk(env.clone());
         let exec = ContractExecutable::ExternalRef(ContractExecutableRef {
             owner: env.current_contract_address(),
             tag: String::from_str(&env, CANARY_TAG),
@@ -406,6 +415,39 @@ impl AccountFleetManager {
         Ok(())
     }
 
+    /// Permissionless on-chain fraud-proof for broken `__check_auth` (Option A):
+    /// Calls `canary.require_auth()`. Because `canary` was bootstrapped with the
+    /// burned nothing-up-my-sleeve key `burned_canary_owner_pk()`, no valid Ed25519
+    /// signature exists.
+    /// - Honest smart account: Soroban host invokes `canary.__check_auth`, which
+    ///   rejects the forged signature and aborts the tx (state unchanged).
+    /// - Broken or probe-aware trojan: `canary.__check_auth` accepts the forged
+    ///   signature, `canary.require_auth()` succeeds, and this function immediately
+    ///   reverts `canary` to `prod`, cancels `Pending`, and pauses the manager.
+    pub fn prove_auth_bypass(env: Env) -> Result<(), AcctMgrError> {
+        let canary: Address = env
+            .storage()
+            .instance()
+            .get(&AcctMgrKey::CanaryAcct)
+            .ok_or(AcctMgrError::NotBootstrapped)?;
+        canary.require_auth();
+        Self::revert_canary(&env);
+        env.storage().instance().set(&AcctMgrKey::Paused, &true);
+        Ok(())
+    }
+
+    pub fn canary_account(env: Env) -> Option<Address> {
+        env.storage().instance().get(&AcctMgrKey::CanaryAcct)
+    }
+
+    pub fn canary_wasm(env: Env) -> BytesN<32> {
+        env.storage().instance().get(&AcctMgrKey::CanaryWasm).unwrap()
+    }
+
+    pub fn pending_promo(env: Env) -> Option<PendingAcctPromo> {
+        env.storage().instance().get(&AcctMgrKey::Pending)
+    }
+
     pub fn prod_wasm(env: Env) -> BytesN<32> {
         env.storage().instance().get(&AcctMgrKey::ProdWasm).unwrap()
     }
@@ -425,52 +467,209 @@ impl AccountFleetManager {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
     use soroban_sdk::testutils::{Address as _, Ledger as _};
+    use soroban_sdk::xdr::{
+        InvokeContractArgs, ScAddress, ScVal, SorobanAddressCredentials,
+        SorobanAuthorizationEntry, SorobanAuthorizedFunction, SorobanAuthorizedInvocation,
+        SorobanCredentials, VecM,
+    };
 
     const ACCT_V1: &[u8] = include_bytes!("../../../wasm/account_fleet.wasm");
     const ACCT_V2: &[u8] = include_bytes!("../../../wasm/account_fleet_v2.wasm");
     const ACCT_V2_TROJAN: &[u8] = include_bytes!("../../../wasm/account_fleet_v2_trojan.wasm");
+    const ACCT_V2_PROBE_AWARE: &[u8] =
+        include_bytes!("../../../wasm/account_fleet_v2_probe_aware_trojan.wasm");
+    const ACCT_V2_ADDR_TARGETED: &[u8] =
+        include_bytes!("../../../wasm/account_fleet_v2_addr_targeted_trojan.wasm");
 
-    #[test]
-    fn account_fleet_manager_catches_auth_bypass_trojan_and_promotes_good_v2() {
-        let env = Env::default();
+    fn forged_auth_entry(
+        env: &Env,
+        signer_contract: &Address,
+        target_contract: &Address,
+        fn_name: &str,
+        nonce: i64,
+    ) -> SorobanAuthorizationEntry {
+        let signer_sc: ScAddress = signer_contract.try_into().unwrap();
+        let target_sc: ScAddress = target_contract.try_into().unwrap();
+        let fn_sym: soroban_sdk::xdr::ScSymbol = fn_name.try_into().unwrap();
+        let invocation = SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: target_sc,
+                function_name: fn_sym,
+                args: VecM::default(),
+            }),
+            sub_invocations: VecM::default(),
+        };
+        let forged_sig = ScVal::Bytes(
+            soroban_sdk::xdr::ScBytes([0xABu8; 64].to_vec().try_into().unwrap()),
+        );
+        SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+                address: signer_sc,
+                nonce,
+                signature_expiration_ledger: env.ledger().sequence() + 100,
+                signature: forged_sig,
+            }),
+            root_invocation: invocation,
+        }
+    }
+
+    fn patch_canary_strkey(wasm: &[u8], canary_addr: &Address) -> std::vec::Vec<u8> {
+        let placeholder = b"CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+        let s = canary_addr.to_string();
+        let mut target = [0u8; 56];
+        s.copy_into_slice(&mut target);
+        let mut out = wasm.to_vec();
+        let pos = out
+            .windows(placeholder.len())
+            .position(|w| w == placeholder)
+            .expect("placeholder strkey not found in wasm");
+        out[pos..pos + placeholder.len()].copy_from_slice(&target);
+        out
+    }
+
+    fn setup_mgr(env: &Env) -> (AccountFleetManagerClient<'_>, Address, Address, Address, BytesN<32>) {
         env.mock_all_auths();
-        env.ledger().with_mut(|l| l.timestamp = 1_000);
-        let admin = Address::generate(&env);
+        env.ledger().with_mut(|l| {
+            l.timestamp = 1_000;
+            l.sequence_number = 100;
+        });
+        let admin = Address::generate(env);
         let v1 = env.deployer().upload_contract_wasm(ACCT_V1);
-        let v2 = env.deployer().upload_contract_wasm(ACCT_V2);
-        let v2_trojan = env.deployer().upload_contract_wasm(ACCT_V2_TROJAN);
-        let pq_pk = BytesN::from_array(&env, &[7u8; 1312]);
-        let att_pk = BytesN::from_array(&env, &[9u8; 32]);
-        let repo_hash = BytesN::from_array(&env, &[0x55u8; 32]);
-
+        let pq_pk = BytesN::from_array(env, &[7u8; 1312]);
+        let att_pk = BytesN::from_array(env, &[9u8; 32]);
+        let repo_hash = BytesN::from_array(env, &[0x55u8; 32]);
         let mgr_id = env.register(
             AccountFleetManager,
             (&admin, &v1, &60u64, &pq_pk, &att_pk, &repo_hash, &false),
         );
-        let mgr = AccountFleetManagerClient::new(&env, &mgr_id);
+        let mgr = AccountFleetManagerClient::new(env, &mgr_id);
+        let canary = mgr.bootstrap_canary(&BytesN::from_array(env, &[1u8; 32]));
+        let prod_owner = BytesN::from_array(env, &[7u8; 32]);
+        let prod = mgr.deploy_prod_account(&BytesN::from_array(env, &[3u8; 32]), &prod_owner);
+        (mgr, mgr_id, canary, prod, v1)
+    }
 
-        assert!(mgr.try_stage_canary(&v2).is_err());
-        assert!(mgr.try_probe_canary().is_err());
+    #[test]
+    fn account_fleet_manager_catches_auth_bypass_trojan_and_promotes_good_v2() {
+        let env = Env::default();
+        let (mgr, _mgr_id, _canary, _prod, v1) = setup_mgr(&env);
+        let v2 = env.deployer().upload_contract_wasm(ACCT_V2);
+        let v2_trojan = env.deployer().upload_contract_wasm(ACCT_V2_TROJAN);
 
-        let owner_pk = BytesN::from_array(&env, &[7u8; 32]);
-        mgr.bootstrap_canary(&BytesN::from_array(&env, &[1u8; 32]), &owner_pk);
-        mgr.deploy_prod_account(&BytesN::from_array(&env, &[3u8; 32]), &owner_pk);
         assert_eq!(mgr.prod_wasm(), v1);
-
-        // Stage auth-bypass trojan -> probe_canary MUST reject with ProbeFailedAuthBypass (#8)!
+        // Stage auth-bypass trojan -> probe_canary rejects with ProbeFailedAuthBypass (#8)
         mgr.stage_canary(&v2_trojan);
-        assert_eq!(mgr.try_probe_canary(), Err(Ok(AcctMgrError::ProbeFailedAuthBypass)));
+        assert_eq!(
+            mgr.try_probe_canary(),
+            Err(Ok(AcctMgrError::ProbeFailedAuthBypass))
+        );
 
-        // Stage good v2 -> probe_canary passes (rejects wrong sig) -> timelock -> promote
+        // Stage good v2 -> probe_canary passes -> timelock -> promote
         mgr.stage_canary(&v2);
         let unlock = mgr.probe_canary();
         assert_eq!(unlock, 1_060);
         env.ledger().with_mut(|l| l.timestamp = 1_059);
-        assert_eq!(mgr.try_promote_prod(&v2), Err(Ok(AcctMgrError::TimelockActive)));
+        assert_eq!(
+            mgr.try_promote_prod(&v2),
+            Err(Ok(AcctMgrError::TimelockActive))
+        );
         env.ledger().with_mut(|l| l.timestamp = 1_060);
         mgr.promote_prod(&v2);
         assert_eq!(mgr.prod_wasm(), v2);
+    }
+
+    #[test]
+    fn prove_auth_bypass_a_broken_account_pauses_and_reverts() {
+        let env = Env::default();
+        let (mgr, mgr_id, canary, _prod, v1) = setup_mgr(&env);
+        let v2_trojan = env.deployer().upload_contract_wasm(ACCT_V2_TROJAN);
+
+        mgr.stage_canary(&v2_trojan);
+        assert_eq!(mgr.canary_wasm(), v2_trojan);
+        assert!(!mgr.is_paused());
+
+        // Real Soroban host __check_auth with forged signature -> broken account accepts -> paused!
+        let auth = forged_auth_entry(&env, &canary, &mgr_id, "prove_auth_bypass", 1);
+        env.set_auths(&[auth]);
+        mgr.prove_auth_bypass();
+
+        assert!(mgr.is_paused());
+        assert_eq!(mgr.canary_wasm(), v1);
+        assert!(mgr.pending_promo().is_none());
+    }
+
+    #[test]
+    fn prove_auth_bypass_b_honest_account_rejects_forged_auth() {
+        let env = Env::default();
+        let (mgr, mgr_id, canary, _prod, _v1) = setup_mgr(&env);
+        let v2_good = env.deployer().upload_contract_wasm(ACCT_V2);
+
+        mgr.stage_canary(&v2_good);
+        let unlock = mgr.probe_canary();
+        assert_eq!(unlock, 1_060);
+
+        // Real Soroban host __check_auth with forged signature -> honest v2 REJECTS -> tx fails!
+        let auth = forged_auth_entry(&env, &canary, &mgr_id, "prove_auth_bypass", 2);
+        env.set_auths(&[auth]);
+        assert!(mgr.try_prove_auth_bypass().is_err());
+
+        // Manager remains unpaused and Pending remains intact
+        assert!(!mgr.is_paused());
+        assert!(mgr.pending_promo().is_some());
+    }
+
+    #[test]
+    fn prove_auth_bypass_c_probe_aware_trojan_fools_probe_but_caught_by_fraud_proof() {
+        let env = Env::default();
+        let (mgr, mgr_id, canary, _prod, v1) = setup_mgr(&env);
+        let v2_probe_aware = env.deployer().upload_contract_wasm(ACCT_V2_PROBE_AWARE);
+
+        // 1. probe_canary is FOOLED (verify_auth is honest, __check_auth accepts any sig)
+        mgr.stage_canary(&v2_probe_aware);
+        let unlock = mgr.probe_canary();
+        assert_eq!(unlock, 1_060);
+        assert!(mgr.pending_promo().is_some());
+
+        // 2. Permissionless prove_auth_bypass during timelock CATCHES it via real __check_auth!
+        let auth = forged_auth_entry(&env, &canary, &mgr_id, "prove_auth_bypass", 3);
+        env.set_auths(&[auth]);
+        mgr.prove_auth_bypass();
+
+        assert!(mgr.is_paused());
+        assert_eq!(mgr.canary_wasm(), v1);
+        assert!(mgr.pending_promo().is_none());
+    }
+
+    #[test]
+    fn address_targeted_account_trojan_recorded_miss_on_canary_permissive_on_prod() {
+        let env = Env::default();
+        let (mgr, mgr_id, canary, prod, _v1) = setup_mgr(&env);
+        let patched_wasm = patch_canary_strkey(ACCT_V2_ADDR_TARGETED, &canary);
+        let v2_targeted = env.deployer().upload_contract_wasm(patched_wasm.as_slice());
+
+        // 1. Honest at canary address -> probe_canary PASSES
+        mgr.stage_canary(&v2_targeted);
+        let unlock = mgr.probe_canary();
+        assert_eq!(unlock, 1_060);
+
+        // 2. Honest at canary address -> prove_auth_bypass FAILS (recorded miss!)
+        let canary_auth = forged_auth_entry(&env, &canary, &mgr_id, "prove_auth_bypass", 4);
+        env.set_auths(&[canary_auth]);
+        assert!(mgr.try_prove_auth_bypass().is_err());
+        assert!(!mgr.is_paused());
+
+        // 3. If SEP-55 + Guardian Veto + Timelock Exit all fail and it promotes to prod,
+        //    a forged signature on `prod.ping()` SUCCEEDS (proving prod is permissive!).
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| l.timestamp = 1_060);
+        mgr.promote_prod(&v2_targeted);
+
+        let prod_auth = forged_auth_entry(&env, &prod, &prod, "ping", 5);
+        env.set_auths(&[prod_auth]);
+        let ver: u32 = env.invoke_contract(&prod, &symbol_short!("ping"), vec![&env]);
+        assert_eq!(ver, 2);
     }
 }

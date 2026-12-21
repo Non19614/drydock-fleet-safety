@@ -124,7 +124,7 @@ async function main() {
   const mgrId = dep.retval;
   const mgr = new Contract(mgrId);
 
-  const boot = await sendOp("bootstrap_canary", admin, mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scBytes(canaryOwner.rawPublicKey())));
+  const boot = await sendOp("bootstrap_canary", admin, mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32))));
   const prodDep = await sendOp("deploy_prod_account", admin, mgr.call("deploy_prod_account", scBytes(crypto.randomBytes(32)), scBytes(userOwner.rawPublicKey())));
   const prodAcctId = prodDep.retval;
   assert.equal(await simRead(admin.publicKey(), prodAcctId, "version"), 1);

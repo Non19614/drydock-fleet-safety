@@ -145,7 +145,7 @@ async function main() {
   );
   const mgrId = dep.retval;
   const mgr = new Contract(mgrId);
-  const boot = await sendOp("bootstrap_canary", admin, mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scBytes(canaryOwner.rawPublicKey())));
+  const boot = await sendOp("bootstrap_canary", admin, mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32))));
   const canaryId = boot.retval;
 
   // 1. Stage probe-aware trojan -> current on-chain `probe_canary` IS FOOLED (passes!)

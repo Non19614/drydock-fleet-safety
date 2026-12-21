@@ -1,0 +1,38 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "burnedCanaryKeyDerivation": "sha256(\"DRYDOCK_BURNED_CANARY_OWNER_V1\" || manager_xdr || network_id)",
+  "caseA_brokenAccount": {
+    "managerId": "CDVSNHEQL5T3HDKKKJPSUGPMOM4DUNOSGJEOLU2SJPQP666MZ33J5YYH",
+    "canaryId": "CBGJ5QZUYNE2R64IBFUUHBMKZQHEEKCIUAE47WNDDHZQGQUDYBVD7LU5",
+    "burnedCanaryOwnerPk": "66b095dfdc7e0e7eb9ebe3d5ee9c5e76840c38c252be66bf232b96e6e0f87392",
+    "stageTx": "738784f66b52d543770bb9cd47bf7b39d977a16ce32c681a7bad4d103ef48944",
+    "proveAuthBypassTx": "9497f1a4e006856971ebe74e1db5c1679d8ebe1631c959e35b71870fbf6f2e8d",
+    "pausedAfterProof": true
+  },
+  "caseB_honestAccount": {
+    "managerId": "CCVNEHJIQELHS63ME4SMGOXC2TDKDPXHKMEAONNLNGBER4T3YBFZOHYM",
+    "canaryId": "CDUMSI2QFJUMPRKU2YC6GHIHXVIWNM5BSG42IKGX52HQV4JSDV7PL6GL",
+    "stageTx": "0b3e6e5cbd6958b07c7ade13fa276907efb55e91470c461ad69576a8144b614d",
+    "probeCanaryTx": "40ba21c227774aec7d953260cb5ed004e8d380b7683f5e74f610122466a2993d",
+    "proveAuthBypassRejected": "HostError: Error(Auth, InvalidAction)",
+    "pausedAfterProof": false
+  },
+  "caseC_probeAwareTrojan": {
+    "managerId": "CA7NUPOFYYLY2ZNM4LOMGSUOQRXK53W6WJ5TVQLNKQJFAYMEVQAX77WH",
+    "canaryId": "CD2WKAPK3HCVUZN4EURXFDE2JCDILQVHB45DJLDTUZTECMQ6J64UN47H",
+    "stageTx": "233fcafe2b3311a01f464155623081489d077e4ea553ca7fca62db35577ff3cf",
+    "probeCanaryFooledTx": "2ae73ecf89ab3cc50c97c3b3bf3e17ffdad4b8706871338c28708bc3feccf536",
+    "proveAuthBypassCaughtTx": "4fd23ced009de9f1438c5426c457abf5ed9a2d34765edd05d2f4019cbca781d0",
+    "pausedAfterProof": true
+  },
+  "caseD_addressTargetedTrojan_recordedMiss": {
+    "managerId": "CARGZ5GHSO3VZIEINWULVEBNMLLQM5P2PJTJWYYN6EJERGX7YGSUK7ZA",
+    "canaryId": "CBH5WIBM6MO327LMSKPPXZAT7US6KJTXI5VPONF7CVDBALYXQDLGWGRK",
+    "prodAccountId": "CDA7JTBI2KZNBFFKRTKW34QJSJGEDHJ6M5WFIQOZAPL3BSSO5TSQFAHK",
+    "stageTx": "2408cba20dabee6d34789c2e2efee57a33c2b7800bc6d3996b0be733a62faa5e",
+    "probeCanaryMissTx": "8ebc065d7f530d16e1fff404d2e8e3c9eb107d6e3c4005bd27aa588a1db82d66",
+    "proveAuthBypassMiss": "HostError: Error(Auth, InvalidAction)",
+    "promoteTx": "c15312ed06ce35d8dccde558e893b0faf0ddf215d48f27fb56bc42ba7325ddf7",
+    "prodForgedAuthSucceededTx": "ea5be72b119f228d1bd318ebf1a3da405bcd0bcd3fb7e6d142b41a6049ae50e4"
+  }
+}
