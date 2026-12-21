@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-12-21T22:11:23.420Z",
+  "managerId": "CBLEH27NKPUW3YAKDSKQGMFNCU4LD64AC3JTM76ZYUUE7RIF4L6X3QA4",
+  "quorum": "3-of-5 ML-DSA-44",
+  "fullVeto3of5WithManagerWrites": {
+    "hash": "70defe2f2cec1994ead7cf58c897622313fc97c2c58ee8b04528a191cd721221",
+    "ledger": 6373468,
+    "cpuInsns": 6913432,
+    "pctOf400M": 1.728,
+    "resourceFee": 31243,
+    "totalFee": 31343,
+    "txBytes": 7792
+  },
+  "guardianRollback3of5": {
+    "hash": "d5a76eb81bdb93ec54abd4e7d3f50cee06ffd90c52d21ad63b35dc056a7ecd81",
+    "ledger": 6373485,
+    "cpuInsns": 6973344,
+    "pctOf400M": 1.743,
+    "totalFee": 32933
+  },
+  "partialWithdrawProbeTx": "ff5de56ebc473b6398e0fb7374b0ef3a8a169179e2c519e732b5ecb7eb5bd4d2",
+  "proposeRotationTx": "bd83a490b8665a39ada92f0a79f6a7853b904650977ed62bc6043383ec2c1a37",
+  "executeRotationWhilePausedTx": "c8a662ce508f11b4f3a532b40c30a8ae32ab4fada9d463af2bbc3c2a04c5dd22",
+  "unpauseByNewQuorumTx": "4002a812c6b8b8c5bb3d3ec564d3d34a48f6c4b5366265c4b9081afbc93d851e",
+  "promoteTx": "a832438336ebde294187cd2559e4eebe0f6ed617a6c0a47a11cbf7d209209831",
+  "rejections": {
+    "deny2of5": "HostError: Error(Contract, #16)",
+    "denyDuplicateSigner": "HostError: Error(Contract, #17)",
+    "earlyRotationTimelock": "HostError: Error(Contract, #8)",
+    "instantAdminRollbackWhileUnpaused": "HostError: Error(Contract, #8)"
+  }
+}

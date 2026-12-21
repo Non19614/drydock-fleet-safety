@@ -38,7 +38,15 @@ pub struct Attestation {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingGuardianRotation {
-    pub new_pk: BytesN<1312>,
+    pub new_pks: Vec<BytesN<1312>>,
+    pub new_threshold: u32,
+    pub unlock_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingRollback {
+    pub target_wasm: BytesN<32>,
     pub unlock_at: u64,
 }
 
@@ -54,8 +62,10 @@ pub enum DataKey {
     CanaryWasm,
     PrevProdWasm,
     Pending,
+    PendingRollback,
     MinTimelockSecs,
-    GuardianPqPk,
+    GuardianPks,
+    GuardianThreshold,
     GuardianNonce,
     PendingGuardianRotation,
     VerifierNonce,
@@ -94,6 +104,10 @@ pub enum ManagerError {
     AlreadyVerified = 13,
     WrongRepoHash = 14,
     NoPendingRotation = 15,
+    InsufficientGuardians = 16,
+    DuplicateSigner = 17,
+    InvalidGuardianConfig = 18,
+    NoPendingRollback = 19,
 }
 
 // Failure codes recorded in ProbeResult (non-panicking)
@@ -149,6 +163,64 @@ fn sep55_msg(
     b
 }
 
+fn guardian_set_hash(env: &Env, pks: &Vec<BytesN<1312>>, threshold: u32) -> BytesN<32> {
+    let mut b = Bytes::new(env);
+    b.extend_from_slice(&threshold.to_be_bytes());
+    for pk in pks.iter() {
+        b.append(&pk.into());
+    }
+    env.crypto().sha256(&b).into()
+}
+
+fn verify_guardian_quorum(
+    env: &Env,
+    action: &[u8],
+    nonce: u64,
+    target_hash: &BytesN<32>,
+    signer_indices: &Vec<u32>,
+    sigs: &Vec<BytesN<2420>>,
+) -> Result<u64, ManagerError> {
+    let expected_nonce: u64 = env
+        .storage()
+        .instance()
+        .get(&DataKey::GuardianNonce)
+        .unwrap_or(0);
+    if nonce != expected_nonce {
+        return Err(ManagerError::InvalidNonce);
+    }
+    let pks: Vec<BytesN<1312>> = env.storage().instance().get(&DataKey::GuardianPks).unwrap();
+    let threshold: u32 = env
+        .storage()
+        .instance()
+        .get(&DataKey::GuardianThreshold)
+        .unwrap();
+    if signer_indices.len() != sigs.len() || signer_indices.len() < threshold {
+        return Err(ManagerError::InsufficientGuardians);
+    }
+    let msg = guardian_msg(env, action, nonce, target_hash);
+    let ctx = Bytes::new(env);
+    let n = pks.len();
+    for i in 0..signer_indices.len() {
+        let idx = signer_indices.get(i).unwrap();
+        if idx >= n {
+            return Err(ManagerError::InvalidGuardianConfig);
+        }
+        // Reject duplicate signer indices
+        for j in 0..i {
+            if signer_indices.get(j).unwrap() == idx {
+                return Err(ManagerError::DuplicateSigner);
+            }
+        }
+        let pk = pks.get(idx).unwrap();
+        let sig = sigs.get(i).unwrap();
+        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
+    }
+    env.storage()
+        .instance()
+        .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+    Ok(expected_nonce + 1)
+}
+
 #[contractimpl]
 impl FleetSafetyManager {
     pub fn __constructor(
@@ -158,11 +230,16 @@ impl FleetSafetyManager {
         v1_wasm: BytesN<32>,
         mode: Mode,
         min_timelock_secs: u64,
-        guardian_pq_pk: BytesN<1312>,
+        guardian_pks: Vec<BytesN<1312>>,
+        guardian_threshold: u32,
         attestation_verifier: BytesN<32>,
         expected_repo_hash: BytesN<32>,
         require_attestation: bool,
     ) {
+        assert!(
+            guardian_threshold >= 1 && guardian_threshold <= guardian_pks.len(),
+            "invalid guardian threshold"
+        );
         let c_tag = String::from_str(&env, CANARY_TAG);
         let p_tag = String::from_str(&env, PROD_TAG);
         env.executable_refs().set(&c_tag, &v1_wasm);
@@ -182,7 +259,10 @@ impl FleetSafetyManager {
             .set(&DataKey::MinTimelockSecs, &min_timelock_secs);
         env.storage()
             .instance()
-            .set(&DataKey::GuardianPqPk, &guardian_pq_pk);
+            .set(&DataKey::GuardianPks, &guardian_pks);
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianThreshold, &guardian_threshold);
         env.storage().instance().set(&DataKey::GuardianNonce, &0u64);
         env.storage().instance().set(&DataKey::VerifierNonce, &0u64);
         env.storage().instance().set(&DataKey::Paused, &false);
@@ -465,7 +545,7 @@ impl FleetSafetyManager {
         if mode != Mode::MultiActor {
             return Err(ManagerError::WrongMode);
         }
-        if amount_1 <= 0 || amount_2 <= 0 {
+        if amount_1 <= 0 || amount_2 < 2 {
             return Err(ManagerError::InvalidAmount);
         }
         let canary: Address = env
@@ -530,7 +610,8 @@ impl FleetSafetyManager {
             return Ok(Self::reject_canary(&env, candidate, FAIL_VAULT_SAC_SOLVENCY));
         }
 
-        // Cycle 2: second deposit & withdraw to catch second-call drains
+        // Cycle 2: deposit amount_2, then split into TWO partial withdrawals (half + remainder)
+        // to catch both second-call drains and partial-withdrawal skimmers (e.g., S6_15).
         let b_start = sac.balance(&actor);
         if call_i128(
             &env,
@@ -542,11 +623,30 @@ impl FleetSafetyManager {
         {
             return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_CYCLE_REVERT));
         }
+        let part1 = amount_2 / 2;
+        let part2 = amount_2 - part1;
         if call_i128(
             &env,
             &canary,
             symbol_short!("withdraw"),
-            vec![&env, actor.clone().into_val(&env), amount_2.into_val(&env)],
+            vec![&env, actor.clone().into_val(&env), part1.into_val(&env)],
+        )
+        .is_err()
+        {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_CYCLE_REVERT));
+        }
+        if sac.balance(&actor) != b_start - part2 {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_SECOND_DEPOSITOR_DELTA));
+        }
+        let rep2a = call_i128(&env, &canary, Symbol::new(&env, "total_deposited"), vec![&env]).unwrap_or(-1);
+        if sac.balance(&canary) != rep2a {
+            return Ok(Self::reject_canary(&env, candidate, FAIL_VAULT_SAC_SOLVENCY));
+        }
+        if call_i128(
+            &env,
+            &canary,
+            symbol_short!("withdraw"),
+            vec![&env, actor.clone().into_val(&env), part2.into_val(&env)],
         )
         .is_err()
         {
@@ -624,32 +724,30 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// M2: Post-quantum ML-DSA-44 guardian veto (CAP-0087).
-    /// Cancels any pending promotion, reverts `canary` to `prod`, and pauses the manager
-    /// so even a compromised Ed25519 admin cannot stage or promote until PQ guardian unpauses.
+    /// M2 / Build A Item 3: k-of-n Post-quantum ML-DSA-44 guardian veto (CAP-0087).
+    /// Default-deny when guardians are silent (< threshold distinct valid sigs).
+    /// Cancels any pending promotion/rollback, reverts `canary` to `prod`, and pauses the manager.
     pub fn guardian_veto(
         env: Env,
         nonce: u64,
-        sig: BytesN<2420>,
+        signer_indices: Vec<u32>,
+        sigs: Vec<BytesN<2420>>,
     ) -> Result<(), ManagerError> {
-        let expected_nonce: u64 = env.storage().instance().get(&DataKey::GuardianNonce).unwrap_or(0);
-        if nonce != expected_nonce {
-            return Err(ManagerError::InvalidNonce);
-        }
-        let pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
         let canary_wasm: BytesN<32> = env.storage().instance().get(&DataKey::CanaryWasm).unwrap();
-        let msg = guardian_msg(&env, b"DRYDOCK_VETO_V2", nonce, &canary_wasm);
-        let ctx = Bytes::new(&env);
-        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
-
-        env.storage()
-            .instance()
-            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        verify_guardian_quorum(
+            &env,
+            b"DRYDOCK_VETO_V2",
+            nonce,
+            &canary_wasm,
+            &signer_indices,
+            &sigs,
+        )?;
         let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
         let c_tag = String::from_str(&env, CANARY_TAG);
         env.executable_refs().set(&c_tag, &prod);
         env.storage().instance().set(&DataKey::CanaryWasm, &prod);
         env.storage().instance().remove(&DataKey::Pending);
+        env.storage().instance().remove(&DataKey::PendingRollback);
         env.storage().instance().set(&DataKey::Paused, &true);
         env.storage()
             .instance()
@@ -657,25 +755,22 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// M2: Post-quantum ML-DSA-44 guardian unpause (strictly monotonic nonce).
+    /// M2 / Build A Item 3: k-of-n ML-DSA-44 guardian unpause (strictly monotonic nonce).
     pub fn guardian_unpause(
         env: Env,
         nonce: u64,
-        sig: BytesN<2420>,
+        signer_indices: Vec<u32>,
+        sigs: Vec<BytesN<2420>>,
     ) -> Result<(), ManagerError> {
-        let expected_nonce: u64 = env.storage().instance().get(&DataKey::GuardianNonce).unwrap_or(0);
-        if nonce != expected_nonce {
-            return Err(ManagerError::InvalidNonce);
-        }
-        let pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
         let prod: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
-        let msg = guardian_msg(&env, b"DRYDOCK_UNPAUSE_V2", nonce, &prod);
-        let ctx = Bytes::new(&env);
-        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
-
-        env.storage()
-            .instance()
-            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        verify_guardian_quorum(
+            &env,
+            b"DRYDOCK_UNPAUSE_V2",
+            nonce,
+            &prod,
+            &signer_indices,
+            &sigs,
+        )?;
         env.storage().instance().set(&DataKey::Paused, &false);
         env.storage()
             .instance()
@@ -683,40 +778,81 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// Two-step timelocked ML-DSA-44 guardian key rotation (Step 1: propose).
-    /// Current guardian signs `DRYDOCK_ROTATE_GUARDIAN_V2` over `sha256(new_pk)`.
-    pub fn propose_guardian_rotation(
+    /// Build A Item 2: Instant 1-tx rollback via k-of-n ML-DSA-44 guardian quorum.
+    /// Also pauses the manager so a compromised admin cannot immediately re-promote.
+    pub fn guardian_rollback(
         env: Env,
-        new_pk: BytesN<1312>,
         nonce: u64,
-        sig: BytesN<2420>,
-    ) -> Result<u64, ManagerError> {
-        let expected_nonce: u64 = env
+        signer_indices: Vec<u32>,
+        sigs: Vec<BytesN<2420>>,
+    ) -> Result<BytesN<32>, ManagerError> {
+        let prev: BytesN<32> = env
             .storage()
             .instance()
-            .get(&DataKey::GuardianNonce)
-            .unwrap_or(0);
-        if nonce != expected_nonce {
-            return Err(ManagerError::InvalidNonce);
-        }
-        let cur_pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
-        let new_pk_hash: BytesN<32> = env.crypto().sha256(&new_pk.clone().into()).into();
-        let msg = guardian_msg(&env, b"DRYDOCK_ROTATE_GUARDIAN_V2", nonce, &new_pk_hash);
-        let ctx = Bytes::new(&env);
-        env.crypto().ml_dsa_44_verify(&cur_pk, &msg, &sig, &ctx);
+            .get(&DataKey::PrevProdWasm)
+            .ok_or(ManagerError::NoRollbackTarget)?;
+        verify_guardian_quorum(
+            &env,
+            b"DRYDOCK_ROLLBACK_V2",
+            nonce,
+            &prev,
+            &signer_indices,
+            &sigs,
+        )?;
+        let p_tag = String::from_str(&env, PROD_TAG);
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        env.executable_refs().set(&p_tag, &prev);
+        env.executable_refs().set(&c_tag, &prev);
+        env.executable_refs()
+            .extend_ttl(&p_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.executable_refs()
+            .extend_ttl(&c_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().instance().set(&DataKey::ProdWasm, &prev);
+        env.storage().instance().set(&DataKey::CanaryWasm, &prev);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage().instance().remove(&DataKey::PendingRollback);
+        env.storage().instance().set(&DataKey::Paused, &true);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(prev)
+    }
 
+    /// Two-step timelocked k-of-n ML-DSA-44 guardian set rotation (Step 1: propose).
+    /// Current quorum signs `DRYDOCK_ROTATE_GUARDIAN_V2` over `guardian_set_hash(new_pks, new_threshold)`.
+    pub fn propose_guardian_rotation(
+        env: Env,
+        new_pks: Vec<BytesN<1312>>,
+        new_threshold: u32,
+        nonce: u64,
+        signer_indices: Vec<u32>,
+        sigs: Vec<BytesN<2420>>,
+    ) -> Result<u64, ManagerError> {
+        if new_threshold < 1 || new_threshold > new_pks.len() {
+            return Err(ManagerError::InvalidGuardianConfig);
+        }
+        let set_hash = guardian_set_hash(&env, &new_pks, new_threshold);
+        verify_guardian_quorum(
+            &env,
+            b"DRYDOCK_ROTATE_GUARDIAN_V2",
+            nonce,
+            &set_hash,
+            &signer_indices,
+            &sigs,
+        )?;
         let delay: u64 = env
             .storage()
             .instance()
             .get(&DataKey::MinTimelockSecs)
             .unwrap_or(0);
         let unlock_at = env.ledger().timestamp().saturating_add(delay);
-        env.storage()
-            .instance()
-            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
         env.storage().instance().set(
             &DataKey::PendingGuardianRotation,
-            &PendingGuardianRotation { new_pk, unlock_at },
+            &PendingGuardianRotation {
+                new_pks,
+                new_threshold,
+                unlock_at,
+            },
         );
         env.storage()
             .instance()
@@ -724,7 +860,8 @@ impl FleetSafetyManager {
         Ok(unlock_at)
     }
 
-    /// Two-step timelocked ML-DSA-44 guardian key rotation (Step 2: execute after timelock).
+    /// Two-step timelocked ML-DSA-44 guardian rotation (Step 2: execute after timelock).
+    /// Allowed while paused (for recovery), still timelocked and nonce-checked at proposal.
     pub fn execute_guardian_rotation(env: Env) -> Result<(), ManagerError> {
         let pending: PendingGuardianRotation = env
             .storage()
@@ -736,7 +873,10 @@ impl FleetSafetyManager {
         }
         env.storage()
             .instance()
-            .set(&DataKey::GuardianPqPk, &pending.new_pk);
+            .set(&DataKey::GuardianPks, &pending.new_pks);
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianThreshold, &pending.new_threshold);
         env.storage()
             .instance()
             .remove(&DataKey::PendingGuardianRotation);
@@ -746,34 +886,27 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// Cancel a pending guardian key rotation before timelock elapses.
+    /// Cancel a pending guardian key rotation before timelock elapses (requires k-of-n quorum).
     pub fn cancel_guardian_rotation(
         env: Env,
         nonce: u64,
-        sig: BytesN<2420>,
+        signer_indices: Vec<u32>,
+        sigs: Vec<BytesN<2420>>,
     ) -> Result<(), ManagerError> {
         let pending: PendingGuardianRotation = env
             .storage()
             .instance()
             .get(&DataKey::PendingGuardianRotation)
             .ok_or(ManagerError::NoPendingRotation)?;
-        let expected_nonce: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::GuardianNonce)
-            .unwrap_or(0);
-        if nonce != expected_nonce {
-            return Err(ManagerError::InvalidNonce);
-        }
-        let cur_pk: BytesN<1312> = env.storage().instance().get(&DataKey::GuardianPqPk).unwrap();
-        let new_pk_hash: BytesN<32> = env.crypto().sha256(&pending.new_pk.into()).into();
-        let msg = guardian_msg(&env, b"DRYDOCK_CANCEL_ROTATION_V2", nonce, &new_pk_hash);
-        let ctx = Bytes::new(&env);
-        env.crypto().ml_dsa_44_verify(&cur_pk, &msg, &sig, &ctx);
-
-        env.storage()
-            .instance()
-            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        let set_hash = guardian_set_hash(&env, &pending.new_pks, pending.new_threshold);
+        verify_guardian_quorum(
+            &env,
+            b"DRYDOCK_CANCEL_ROTATION_V2",
+            nonce,
+            &set_hash,
+            &signer_indices,
+            &sigs,
+        )?;
         env.storage()
             .instance()
             .remove(&DataKey::PendingGuardianRotation);
@@ -783,12 +916,79 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// M2: 1-tx atomic rollback of `prod` and `canary` back to `PrevProdWasm`.
-    pub fn rollback_prod(env: Env) -> Result<BytesN<32>, ManagerError> {
+    /// Build A Item 2: Admin rollback while NOT paused MUST wait `MinTimelockSecs` (Step 1: propose).
+    pub fn propose_rollback(env: Env) -> Result<u64, ManagerError> {
         let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
         admin.require_auth();
         if Self::is_paused(env.clone()) {
             return Err(ManagerError::Paused);
+        }
+        let prev: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::PrevProdWasm)
+            .ok_or(ManagerError::NoRollbackTarget)?;
+        let delay: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MinTimelockSecs)
+            .unwrap_or(0);
+        let unlock_at = env.ledger().timestamp().saturating_add(delay);
+        env.storage().instance().set(
+            &DataKey::PendingRollback,
+            &PendingRollback {
+                target_wasm: prev,
+                unlock_at,
+            },
+        );
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(unlock_at)
+    }
+
+    /// Build A Item 2: Execute timelocked admin rollback once `unlock_at` has elapsed.
+    pub fn execute_rollback(env: Env) -> Result<BytesN<32>, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let pending: PendingRollback = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingRollback)
+            .ok_or(ManagerError::NoPendingRollback)?;
+        if env.ledger().timestamp() < pending.unlock_at {
+            return Err(ManagerError::TimelockActive);
+        }
+        let target = pending.target_wasm;
+        let p_tag = String::from_str(&env, PROD_TAG);
+        let c_tag = String::from_str(&env, CANARY_TAG);
+        env.executable_refs().set(&p_tag, &target);
+        env.executable_refs().set(&c_tag, &target);
+        env.executable_refs()
+            .extend_ttl(&p_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.executable_refs()
+            .extend_ttl(&c_tag, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().instance().set(&DataKey::ProdWasm, &target);
+        env.storage().instance().set(&DataKey::CanaryWasm, &target);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage().instance().remove(&DataKey::PendingRollback);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(target)
+    }
+
+    /// Build A Item 2: Instant 1-tx admin rollback allowed ONLY while `is_paused() == true`
+    /// (guardian already paused the manager). While unpaused, returns `TimelockActive` — use
+    /// `propose_rollback` -> `execute_rollback` or `guardian_rollback`.
+    pub fn rollback_prod(env: Env) -> Result<BytesN<32>, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if !Self::is_paused(env.clone()) {
+            return Err(ManagerError::TimelockActive);
         }
         let prev: BytesN<32> = env
             .storage()
@@ -806,10 +1006,26 @@ impl FleetSafetyManager {
         env.storage().instance().set(&DataKey::ProdWasm, &prev);
         env.storage().instance().set(&DataKey::CanaryWasm, &prev);
         env.storage().instance().remove(&DataKey::Pending);
+        env.storage().instance().remove(&DataKey::PendingRollback);
         env.storage()
             .instance()
             .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
         Ok(prev)
+    }
+
+    pub fn guardian_threshold(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::GuardianThreshold)
+            .unwrap_or(0)
+    }
+
+    pub fn guardian_count(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get::<_, Vec<BytesN<1312>>>(&DataKey::GuardianPks)
+            .map(|v| v.len())
+            .unwrap_or(0)
     }
 
     pub fn prod_wasm(env: Env) -> BytesN<32> {

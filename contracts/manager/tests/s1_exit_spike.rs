@@ -65,7 +65,18 @@ fn s1_owner_exits_while_upgrade_pending_and_while_manager_paused() {
 
     let mgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &120u64, &pq_pk, &ed_pk, &repo_hash, &false),
+        (
+            &admin,
+            &sac,
+            &v1,
+            &Mode::MultiActor,
+            &120u64,
+            &vec![&env, pq_pk],
+            &1u32,
+            &ed_pk,
+            &repo_hash,
+            &false,
+        ),
     );
     let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
     mgr.bootstrap_canary(&BytesN::from_array(&env, &[1u8; 32]), &0, &1_000_000);
@@ -103,7 +114,7 @@ fn s1_owner_exits_while_upgrade_pending_and_while_manager_paused() {
 
     // Guardian vetoes -> manager is now PAUSED
     let veto_sig = sign_guardian(&env, &mgr_id, b"DRYDOCK_VETO_V2", 0, &v2_good, &pq_sk);
-    mgr.guardian_veto(&0, &veto_sig);
+    mgr.guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig]);
     assert!(mgr.is_paused(), "manager must be paused after guardian veto");
 
     // (b) Owner exits remaining 2.5 XLM WHILE manager is paused
