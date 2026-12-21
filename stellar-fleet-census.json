@@ -1,26 +1,315 @@
 {
-  "checkedAt": "2026-12-21T22:07:18.951Z",
+  "checkedAt": "2026-12-21T22:07:48.954Z",
   "network": "Stellar Mainnet (public)",
-  "source": "https://mainnet.sorobanrpc.com",
+  "source": "https://rpc.lightsail.network",
   "ledgerWindow": {
-    "startLedger": 66115887,
-    "endLedger": 66119887,
-    "windowLedgers": 4000
+    "startLedger": 66107892,
+    "endLedger": 66119892,
+    "windowLedgers": 12000
   },
   "sampling": {
-    "contractEventsScanned": 8000,
-    "distinctContractIds": 138,
-    "wasmInstancesResolved": 0,
-    "sacOrNoCustomWasm": 138,
-    "distinctWasmHashes": 0,
-    "multiInstanceWasmHashes": 0,
-    "largestFleetObserved": 0
+    "contractEventsScanned": 12000,
+    "distinctContractIds": 67,
+    "wasmInstancesResolved": 12,
+    "sacOrNoCustomWasm": 55,
+    "distinctWasmHashes": 11,
+    "multiInstanceWasmHashes": 1,
+    "largestFleetObserved": 2
   },
-  "groupedByPattern": {},
-  "multiInstanceFleets": [],
-  "topWasmHashes": [],
+  "groupedByPattern": {
+    "SEP-41 Token": {
+      "wasmHashes": 1,
+      "instances": 2,
+      "multiInstanceHashes": 1
+    },
+    "Other / Custom": {
+      "wasmHashes": 6,
+      "instances": 6,
+      "multiInstanceHashes": 0
+    },
+    "Oracle / Price Feed": {
+      "wasmHashes": 1,
+      "instances": 1,
+      "multiInstanceHashes": 0
+    },
+    "AMM / Liquidity Pool": {
+      "wasmHashes": 3,
+      "instances": 3,
+      "multiInstanceHashes": 0
+    }
+  },
+  "multiInstanceFleets": [
+    {
+      "wasmHash": "f11078394fd06b3992b4274611a7c47809707bdce61254cffa6dd40fcaad364f",
+      "instanceCount": 2,
+      "pattern": "SEP-41 Token",
+      "wasmBytes": 15700,
+      "sampleExports": [
+        "upgrade",
+        "__constructor",
+        "paused",
+        "pause",
+        "unpause",
+        "transfer",
+        "transfer_from",
+        "approve",
+        "total_supply",
+        "balance",
+        "allowance",
+        "decimals"
+      ],
+      "sampleInstances": [
+        "CAUP7NFABXE5TJRL3FKTPMWRLC7IAXYDCTHQRFSCLR5TMGKHOOQO772J",
+        "CBIJBDNZNF4X35BJ4FFZWCDBSCKOP5NB4PLG4SNENRMLAPYG4P5FM6VN"
+      ]
+    }
+  ],
+  "topWasmHashes": [
+    {
+      "wasmHash": "f11078394fd06b3992b4274611a7c47809707bdce61254cffa6dd40fcaad364f",
+      "instanceCount": 2,
+      "pattern": "SEP-41 Token",
+      "wasmBytes": 15700,
+      "sampleExports": [
+        "upgrade",
+        "__constructor",
+        "paused",
+        "pause",
+        "unpause",
+        "transfer",
+        "transfer_from",
+        "approve",
+        "total_supply",
+        "balance",
+        "allowance",
+        "decimals"
+      ],
+      "sampleInstances": [
+        "CAUP7NFABXE5TJRL3FKTPMWRLC7IAXYDCTHQRFSCLR5TMGKHOOQO772J",
+        "CBIJBDNZNF4X35BJ4FFZWCDBSCKOP5NB4PLG4SNENRMLAPYG4P5FM6VN"
+      ]
+    },
+    {
+      "wasmHash": "f0ccdffc29931abed6d77eef359450b183584103a3665be1f080f5f712b1542e",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 25768,
+      "sampleExports": [
+        "accept_ownership",
+        "cancel_ownership_transfer",
+        "change_owner",
+        "check_price_data",
+        "get_prices",
+        "init",
+        "read_price_data",
+        "read_price_data_for_feed",
+        "read_price_history",
+        "read_prices",
+        "read_timestamp",
+        "unique_signer_threshold"
+      ],
+      "sampleInstances": [
+        "CA526Y2NQWGWVVQ7RFFPGAZMU66PSYJ3UC2MTVAV4ZU7OM5BOPHDXUSG"
+      ]
+    },
+    {
+      "wasmHash": "e9fb63faab03deb3a2a18cb70dbb0353ac15257fd1658dc33def766b32e8c321",
+      "instanceCount": 1,
+      "pattern": "Oracle / Price Feed",
+      "wasmBytes": 30259,
+      "sampleExports": [
+        "__constructor",
+        "accept_owner",
+        "add_asset",
+        "approve_move",
+        "assets",
+        "base",
+        "confirm_move",
+        "decimals",
+        "digest",
+        "fixing",
+        "get_config",
+        "get_confirmer"
+      ],
+      "sampleInstances": [
+        "CBOQCQTVJARKLART4MQ3GXCA5TVLBD24MIK2KIXQQHURX5AKYGWX6W7U"
+      ]
+    },
+    {
+      "wasmHash": "3078e41dcd71a4d67404b7e8bc63a092523209efcc2091abb508b20927f80443",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 26889,
+      "sampleExports": [
+        "__constructor",
+        "create_issuer",
+        "get_issuer_address",
+        "get_owner",
+        "get_pauser",
+        "get_user_velocity",
+        "is_authorized_debitor",
+        "is_authorized_destination",
+        "is_authorized_manager",
+        "pause",
+        "paused",
+        "set_authorized_manager"
+      ],
+      "sampleInstances": [
+        "CAYEDQP77XRVCJU47XYI23W5JQSHI72Q2SNAO3HVLY7OKB36JQRM2HQ2"
+      ]
+    },
+    {
+      "wasmHash": "616d95d8dd8ffde2d9697c930fac25dee9a06aff52dfad1c9411c682c41693ea",
+      "instanceCount": 1,
+      "pattern": "AMM / Liquidity Pool",
+      "wasmBytes": 67069,
+      "sampleExports": [
+        "a",
+        "adjust_total_accumulated_reward",
+        "admin_set_rewards_state",
+        "apply_new_fee",
+        "apply_transfer_ownership",
+        "apply_upgrade",
+        "backfill_plane_data",
+        "calc_token_amount",
+        "calc_withdraw_one_coin",
+        "checkpoint_reward",
+        "claim",
+        "claim_protocol_fees"
+      ],
+      "sampleInstances": [
+        "CCNXGPE4AQCSNEBZO3XJDKKDI3CRLYMVS6UWBBTVDLALLWMJEXBORQ2A"
+      ]
+    },
+    {
+      "wasmHash": "54eabcc15174841d9174bd995463690f906d53a4a148c6b9090dd99803693a44",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 78509,
+      "sampleExports": [
+        "__constructor",
+        "admin",
+        "admin_cached",
+        "alias",
+        "approve_admin_cached",
+        "approve_upgrade_authority_cached",
+        "check_definition",
+        "configure",
+        "configure_twap",
+        "emergency_council",
+        "entry",
+        "freeze"
+      ],
+      "sampleInstances": [
+        "CASCOPETQOWD345ZXVCIM5MCH5KOX4COKTZQIRGMISR5DHCV5SW5SLMQ"
+      ]
+    },
+    {
+      "wasmHash": "05a168e4cd480e597e486080c6b5f793680540292cb4753a6b4d29c7cca6693d",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 30795,
+      "sampleExports": [
+        "set_price_updater",
+        "set_price_ratio_denominator",
+        "set_arbitrum_compression_percent",
+        "set_eid_to_model_type",
+        "set_price",
+        "set_price_for_arbitrum",
+        "set_native_token_price_usd",
+        "is_price_updater",
+        "arbitrum_compression_percent",
+        "arbitrum_price_ext",
+        "eid_to_model_type",
+        "estimate_fee_by_eid"
+      ],
+      "sampleInstances": [
+        "CDW44DSP5EQBFC2IC5ZIRFC5WIZDMKL34IUFI6FZ6TIE446C6YAT5YTS"
+      ]
+    },
+    {
+      "wasmHash": "b369fb31aea78d4bae7678405b1b46fe6349ea1b9997cf643fb23ffe72865442",
+      "instanceCount": 1,
+      "pattern": "AMM / Liquidity Pool",
+      "wasmBytes": 50970,
+      "sampleExports": [
+        "apply_transfer_ownership",
+        "apply_upgrade",
+        "claim",
+        "commit_transfer_ownership",
+        "commit_upgrade",
+        "config_global_rewards",
+        "config_pool_rewards",
+        "configure_init_pool_payment",
+        "contract_name",
+        "deposit",
+        "distribute_outstanding_reward",
+        "estimate_swap"
+      ],
+      "sampleInstances": [
+        "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK"
+      ]
+    },
+    {
+      "wasmHash": "ea1bcc8e68fded8838af05c9cac5de109f2cce30a318b706521855ca3bf3b17a",
+      "instanceCount": 1,
+      "pattern": "AMM / Liquidity Pool",
+      "wasmBytes": 108812,
+      "sampleExports": [
+        "activate_accumulator",
+        "admin_set_rewards_state",
+        "apply_transfer_ownership",
+        "apply_upgrade",
+        "backfill_plane_data",
+        "claim",
+        "claim_all_position_fees",
+        "claim_position_fees",
+        "claim_protocol_fees",
+        "commit_transfer_ownership",
+        "commit_upgrade",
+        "contract_name"
+      ],
+      "sampleInstances": [
+        "CBBMQBNHB2FYVZYV7VNHOJHUMTFJLR4PUMRVQYNW6RHIKZO2NQMIBUCV"
+      ]
+    },
+    {
+      "wasmHash": "131db85e62b0f7e3683bf4b5a6ae22b801d9acb2effd5cf3d78e9921b77b7c94",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 9774,
+      "sampleExports": [
+        "__constructor",
+        "get_max_swap_fee_fraction",
+        "get_router",
+        "get_fee_destination",
+        "claim_fees",
+        "claim_fees_and_swap",
+        "swap_chained",
+        "swap_chained_strict_receive",
+        "_"
+      ],
+      "sampleInstances": [
+        "CCPGFQUTSEHDIQODRE3GJDNE64A35HZ32L7LPDN7GXOCIYNBJSMS6V6B"
+      ]
+    },
+    {
+      "wasmHash": "ea176d513db5d71d0277189f8cca3b17a8933d819db98ce72a78b57e6864857c",
+      "instanceCount": 1,
+      "pattern": "Other / Custom",
+      "wasmBytes": 2135,
+      "sampleExports": [
+        "__constructor",
+        "admin",
+        "log_execution"
+      ],
+      "sampleInstances": [
+        "CBVLXQ7PP5CCZ6DK2IY6FQFHYXGTR5J3CY74COIZ5VNMRDZLIYDZWBMT"
+      ]
+    }
+  ],
   "blindSpots": [
-    "Active-event sampling bias: scans 8000 contract events starting at ledger 66115887 (~5.5h window); dormant fleets with zero events in the window are missed.",
+    "Active-event sampling bias: scans 12000 contract events starting at ledger 66107892; dormant fleets with zero events in the window are missed.",
     "Public Stellar Expert contract-index endpoint returned HTTP 402 (paid API), so full ledger-history enumeration requires a captive-core or BigQuery archive.",
     "SAC instances (native & classic wrapped tokens) do not expose custom WASM via getContractWasmByContractId and are counted in sacOrNoCustomWasm.",
     "CAP-0085 ExternalRef is new (Protocol 28/30); existing Mainnet fleets currently share raw Wasm hashes rather than ExternalRef pointers."

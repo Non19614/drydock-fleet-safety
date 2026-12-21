@@ -1,5 +1,5 @@
 // Drydock Build A Item 8 — Stellar Mainnet Fleet Census from Public Data:
-// Queries public Stellar Mainnet Soroban RPC (`https://mainnet.sorobanrpc.com`) via
+// Queries public Stellar Mainnet Soroban RPC (`https://rpc.lightsail.network`) via
 // `getEvents` across recent ledgers to collect active Mainnet contract IDs, resolves each
 // contract's on-chain executable WASM hash via `getContractWasmByContractId` (SHA-256 of
 // bytecode; SACs return no custom WASM), groups instances by WASM hash, and classifies
@@ -8,12 +8,13 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { rpc } = require("@stellar/stellar-sdk");
 
-const RPC_URL = "https://mainnet.sorobanrpc.com";
+const RPC_URL = process.env.MAINNET_RPC || "https://rpc.lightsail.network";
 const server = new rpc.Server(RPC_URL);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function classifyExports(exportsArr) {
   const s = new Set(exportsArr);
-  if (s.has("swap") || (s.has("get_reserves") || s.has("get_rsrvs"))) return "AMM / Liquidity Pool";
+  if (s.has("swap") || s.has("get_reserves") || s.has("get_rsrvs")) return "AMM / Liquidity Pool";
   if (s.has("transfer") && s.has("balance") && s.has("approve")) return "SEP-41 Token";
   if (s.has("__check_auth")) return "Smart Account / Wallet";
   if (s.has("submit") || s.has("pool") || s.has("backstop") || s.has("deposit")) return "Lending / Vault / Pool";
@@ -21,7 +22,8 @@ function classifyExports(exportsArr) {
   return "Other / Custom";
 }
 
-function parseExports(wasm) {
+function parseExports(wasmRaw) {
+  const wasm = Buffer.from(wasmRaw);
   let pos = 8;
   const exports = [];
   const readU = () => {
@@ -41,7 +43,7 @@ function parseExports(wasm) {
       const cnt = readU();
       for (let i = 0; i < cnt; i++) {
         const sl = readU();
-        const name = wasm.slice(pos, pos + sl).toString("utf8");
+        const name = wasm.subarray(pos, pos + sl).toString("utf8");
         pos += sl;
         const kind = wasm[pos++];
         readU();
@@ -57,13 +59,13 @@ function parseExports(wasm) {
 async function main() {
   const latest = await server.getLatestLedger();
   const endLedger = latest.sequence;
-  const windowLedgers = 4000;
+  const windowLedgers = 12000;
   const startLedger = endLedger - windowLedgers;
 
   const contractIds = new Set();
   let totalEvents = 0;
   let cursor = undefined;
-  for (let page = 0; page < 8; page++) {
+  for (let page = 0; page < 12; page++) {
     const req = cursor
       ? { cursor, limit: 1000, filters: [{ type: "contract" }] }
       : { startLedger, limit: 1000, filters: [{ type: "contract" }] };
@@ -84,20 +86,20 @@ async function main() {
   let sacOrUnreadable = 0;
   let wasmInstances = 0;
 
-  // Resolve WASM bytecode (parallel batches of 10)
-  for (let i = 0; i < ids.length; i += 10) {
-    const batch = ids.slice(i, i + 10);
+  for (let i = 0; i < ids.length; i += 3) {
+    const batch = ids.slice(i, i + 3);
     await Promise.all(
       batch.map(async (cid) => {
         try {
           const wasm = await server.getContractWasmByContractId(cid);
-          const hash = crypto.createHash("sha256").update(wasm).digest("hex");
+          const buf = Buffer.from(wasm);
+          const hash = crypto.createHash("sha256").update(buf).digest("hex");
           wasmInstances++;
           if (!byWasm.has(hash)) {
-            const exports = parseExports(wasm);
+            const exports = parseExports(buf);
             byWasm.set(hash, {
               wasmHash: hash,
-              wasmBytes: wasm.length,
+              wasmBytes: buf.length,
               pattern: classifyExports(exports),
               sampleExports: exports.slice(0, 12),
               instances: [],
@@ -109,6 +111,7 @@ async function main() {
         }
       })
     );
+    await sleep(60);
   }
 
   const ranked = [...byWasm.values()]
@@ -148,7 +151,7 @@ async function main() {
     multiInstanceFleets: ranked.filter((x) => x.instanceCount >= 2),
     topWasmHashes: ranked.slice(0, 20),
     blindSpots: [
-      `Active-event sampling bias: scans ${totalEvents} contract events starting at ledger ${startLedger} (~5.5h window); dormant fleets with zero events in the window are missed.`,
+      `Active-event sampling bias: scans ${totalEvents} contract events starting at ledger ${startLedger}; dormant fleets with zero events in the window are missed.`,
       "Public Stellar Expert contract-index endpoint returned HTTP 402 (paid API), so full ledger-history enumeration requires a captive-core or BigQuery archive.",
       "SAC instances (native & classic wrapped tokens) do not expose custom WASM via getContractWasmByContractId and are counted in sacOrNoCustomWasm.",
       "CAP-0085 ExternalRef is new (Protocol 28/30); existing Mainnet fleets currently share raw Wasm hashes rather than ExternalRef pointers."
