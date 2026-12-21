@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: drydock-proof-writer
+  cancel-in-progress: false
+
 jobs:
   hourly-proof:
     runs-on: ubuntu-latest

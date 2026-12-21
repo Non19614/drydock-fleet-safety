@@ -1,0 +1,108 @@
+name: Heartbeat Dispatcher (Hourly Proof + 15m Auth-Bypass Keeper)
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_runtime_secs:
+        description: "Max runtime before chaining successor (default 20400 = 5h40m)"
+        required: false
+        default: "20400"
+
+permissions:
+  contents: read
+  actions: write
+
+# Guarantees at most one heartbeat runs at a time; a newly dispatched successor
+# queues behind the exiting run and starts immediately when the old run finishes.
+concurrency:
+  group: drydock-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Run 1-minute heartbeat loop & chain successor before 6h limit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_RUNTIME_SECS: ${{ github.event.inputs.max_runtime_secs || '20400' }}
+        run: |
+          set -euo pipefail
+          START_TS=$(date -u +%s)
+          LAST_HOURLY_KEY=""
+          LAST_QTR_KEY=""
+
+          already_recent_or_active() {
+            local wf="$1"
+            local min_gap="$2"
+            local now_ts
+            now_ts=$(date -u +%s)
+            local runs_json
+            runs_json=$(gh run list --repo "$GH_REPO" --workflow="$wf" --limit 5 --json status,createdAt 2>/dev/null || echo "[]")
+            node -e '
+              const runs = JSON.parse(process.argv[1]);
+              const now = Number(process.argv[2]);
+              const gap = Number(process.argv[3]);
+              for (const r of runs) {
+                if (r.status === "in_progress" || r.status === "queued" || r.status === "waiting" || r.status === "pending") {
+                  process.exit(0);
+                }
+                const ts = Math.floor(Date.parse(r.createdAt) / 1000);
+                if (Number.isFinite(ts) && (now - ts) < gap) {
+                  process.exit(0);
+                }
+              }
+              process.exit(1);
+            ' "$runs_json" "$now_ts" "$min_gap"
+          }
+
+          echo "[heartbeat] Started at $(date -u +%Y-%m-%dT%H:%M:%SZ) (max_runtime=${MAX_RUNTIME_SECS}s)"
+
+          while true; do
+            NOW_TS=$(date -u +%s)
+            ELAPSED=$((NOW_TS - START_TS))
+            if [ "$ELAPSED" -ge "$MAX_RUNTIME_SECS" ]; then
+              echo "[heartbeat] Reached handoff window (${ELAPSED}s >= ${MAX_RUNTIME_SECS}s); chaining successor..."
+              break
+            fi
+
+            HOUR_KEY=$(date -u +%Y-%m-%dT%H)
+            MIN_NUM=$((10#$(date -u +%M)))
+            QTR_BUCKET=$((MIN_NUM / 15))
+            QTR_KEY="${HOUR_KEY}:Q${QTR_BUCKET}"
+            MOD15=$((MIN_NUM % 15))
+
+            # 1. Top of each hour (minute 00 or 01 if drifted): dispatch hourly-proof.yml
+            if [ "$MIN_NUM" -le 1 ] && [ "$LAST_HOURLY_KEY" != "$HOUR_KEY" ]; then
+              if already_recent_or_active "hourly-proof.yml" 3000; then
+                echo "[heartbeat $(date -u +%H:%M:%SZ)] hourly-proof.yml already active or ran <50m ago; skipping."
+              else
+                echo "[heartbeat $(date -u +%H:%M:%SZ)] Dispatching hourly-proof.yml for ${HOUR_KEY}..."
+                gh workflow run hourly-proof.yml --repo "$GH_REPO" --ref main
+              fi
+              LAST_HOURLY_KEY="$HOUR_KEY"
+            fi
+
+            # 2. Every 15 minutes (00, 15, 30, 45 or +1m drift): dispatch auth-bypass-keeper.yml
+            if [ "$MOD15" -le 1 ] && [ "$LAST_QTR_KEY" != "$QTR_KEY" ]; then
+              if already_recent_or_active "auth-bypass-keeper.yml" 720; then
+                echo "[heartbeat $(date -u +%H:%M:%SZ)] auth-bypass-keeper.yml already active or ran <12m ago; skipping."
+              else
+                echo "[heartbeat $(date -u +%H:%M:%SZ)] Dispatching auth-bypass-keeper.yml for ${QTR_KEY}..."
+                gh workflow run auth-bypass-keeper.yml --repo "$GH_REPO" --ref main
+              fi
+              LAST_QTR_KEY="$QTR_KEY"
+            fi
+
+            # Sleep until next minute boundary
+            SEC_NOW=$((10#$(date -u +%S)))
+            SLEEP_SECS=$((60 - SEC_NOW))
+            [ "$SLEEP_SECS" -lt 1 ] && SLEEP_SECS=1
+            sleep "$SLEEP_SECS"
+          done
+
+          # Chain successor before 6h job limit
+          gh workflow run heartbeat.yml --repo "$GH_REPO" --ref main
+          echo "[heartbeat] Successor dispatched cleanly at $(date -u +%Y-%m-%dT%H:%M:%SZ)."
