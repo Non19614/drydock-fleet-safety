@@ -749,57 +749,6 @@ impl FleetSafetyManager {
         Ok(())
     }
 
-    /// Promotes a verified, timelocked, SEP-55-attested `candidate_wasm` onto an external
-    /// OpenZeppelin `Upgradeable` target contract where this manager holds the `"upgrader"` role.
-    /// Enforces the exact same 5-layer gates as `promote_prod`, then invokes
-    /// `target.upgrade(candidate_wasm, env.current_contract_address())`.
-    #[cfg(feature = "oz-adoption")]
-    pub fn promote_upgradeable(
-        env: Env,
-        target: Address,
-        candidate_wasm: BytesN<32>,
-    ) -> Result<(), ManagerError> {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
-        admin.require_auth();
-        if Self::is_paused(env.clone()) {
-            return Err(ManagerError::Paused);
-        }
-        let pending: PendingPromotion = env
-            .storage()
-            .instance()
-            .get(&DataKey::Pending)
-            .ok_or(ManagerError::NotVerified)?;
-        if pending.candidate_wasm != candidate_wasm {
-            return Err(ManagerError::NotVerified);
-        }
-        if env.ledger().timestamp() < pending.unlock_at {
-            return Err(ManagerError::TimelockActive);
-        }
-        let req_att: bool = env
-            .storage()
-            .instance()
-            .get(&DataKey::RequireAttestation)
-            .unwrap_or(false);
-        if req_att && !env.storage().persistent().has(&DataKey::Attested(candidate_wasm.clone())) {
-            return Err(ManagerError::UnattestedWasm);
-        }
-
-        let self_addr = env.current_contract_address();
-        env.invoke_contract::<()>(
-            &target,
-            &symbol_short!("upgrade"),
-            vec![&env, candidate_wasm.clone().into_val(&env), self_addr.into_val(&env)],
-        );
-        let prev: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
-        env.storage().instance().set(&DataKey::PrevProdWasm, &prev);
-        env.storage().instance().set(&DataKey::ProdWasm, &candidate_wasm);
-        env.storage().instance().remove(&DataKey::Pending);
-        env.storage()
-            .instance()
-            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-        Ok(())
-    }
-
     /// M2 / Build A Item 3: k-of-n Post-quantum ML-DSA-44 guardian veto (CAP-0087).
     /// Default-deny when guardians are silent (< threshold distinct valid sigs).
     /// Cancels any pending promotion/rollback, reverts `canary` to `prod`, and pauses the manager.
@@ -1276,5 +1225,59 @@ impl FleetSafetyManager {
             candidate_wasm: candidate,
             unlock_at: 0,
         }
+    }
+}
+
+#[cfg(feature = "oz-adoption")]
+#[contractimpl]
+impl FleetSafetyManager {
+    /// Promotes a verified, timelocked, SEP-55-attested `candidate_wasm` onto an external
+    /// OpenZeppelin `Upgradeable` target contract where this manager holds the `"upgrader"` role.
+    /// Enforces the exact same 5-layer gates as `promote_prod`, then invokes
+    /// `target.upgrade(candidate_wasm, env.current_contract_address())`.
+    pub fn promote_upgradeable(
+        env: Env,
+        target: Address,
+        candidate_wasm: BytesN<32>,
+    ) -> Result<(), ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if Self::is_paused(env.clone()) {
+            return Err(ManagerError::Paused);
+        }
+        let pending: PendingPromotion = env
+            .storage()
+            .instance()
+            .get(&DataKey::Pending)
+            .ok_or(ManagerError::NotVerified)?;
+        if pending.candidate_wasm != candidate_wasm {
+            return Err(ManagerError::NotVerified);
+        }
+        if env.ledger().timestamp() < pending.unlock_at {
+            return Err(ManagerError::TimelockActive);
+        }
+        let req_att: bool = env
+            .storage()
+            .instance()
+            .get(&DataKey::RequireAttestation)
+            .unwrap_or(false);
+        if req_att && !env.storage().persistent().has(&DataKey::Attested(candidate_wasm.clone())) {
+            return Err(ManagerError::UnattestedWasm);
+        }
+
+        let self_addr = env.current_contract_address();
+        env.invoke_contract::<()>(
+            &target,
+            &symbol_short!("upgrade"),
+            vec![&env, candidate_wasm.clone().into_val(&env), self_addr.into_val(&env)],
+        );
+        let prev: BytesN<32> = env.storage().instance().get(&DataKey::ProdWasm).unwrap();
+        env.storage().instance().set(&DataKey::PrevProdWasm, &prev);
+        env.storage().instance().set(&DataKey::ProdWasm, &candidate_wasm);
+        env.storage().instance().remove(&DataKey::Pending);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
     }
 }
