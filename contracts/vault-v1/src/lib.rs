@@ -126,3 +126,45 @@ impl VaultV1 {
             .unwrap_or(false)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    #[test]
+    fn vault_v1_full_unit_coverage() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let issuer = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(issuer).address();
+        let mgr = Address::generate(&env);
+        let user = Address::generate(&env);
+        token::StellarAssetClient::new(&env, &sac).mint(&user, &1000);
+
+        let id = env.register(VaultV1, (&mgr, &sac));
+        let v = VaultV1Client::new(&env, &id);
+        assert_eq!(v.version(), 1);
+        assert_eq!(v.schema_version(), 1);
+        assert_eq!(v.fee_bps(), 0);
+        assert!(!v.is_paused());
+        assert_eq!(v.balance_of(&user), 0);
+        assert_eq!(v.total_deposited(), 0);
+
+        assert_eq!(v.try_deposit(&user, &0), Err(Ok(VaultError::InvalidAmount)));
+        assert_eq!(v.try_withdraw(&user, &0), Err(Ok(VaultError::InvalidAmount)));
+        assert_eq!(v.try_withdraw(&user, &10), Err(Ok(VaultError::InsufficientBalance)));
+
+        assert_eq!(v.deposit(&user, &600), 600);
+        assert_eq!(v.deposit(&user, &200), 800);
+        assert_eq!(v.balance_of(&user), 800);
+        assert_eq!(v.total_deposited(), 800);
+
+        assert_eq!(v.try_withdraw(&user, &801), Err(Ok(VaultError::InsufficientBalance)));
+        assert_eq!(v.withdraw(&user, &300), 500);
+        assert_eq!(v.balance_of(&user), 500);
+        assert_eq!(v.total_deposited(), 500);
+        assert_eq!(v.withdraw(&user, &500), 0);
+        assert_eq!(v.total_deposited(), 0);
+    }
+}

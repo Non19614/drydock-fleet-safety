@@ -102,10 +102,11 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
         Err(Ok(fleet_manager::ManagerError::InvalidAmount))
     );
     assert_eq!(
-        mgr.try_probe_multi_actor(&actor, &1_000_000, &0),
+        mgr.try_probe_multi_actor(&actor, &1_000_000, &1),
         Err(Ok(fleet_manager::ManagerError::InvalidAmount))
     );
-    let res_g = mgr.probe_multi_actor(&actor, &rem, &rem);
+    // Exact boundary amount_2 == 2 MUST succeed (kills < 2 -> <= 2)
+    let res_g = mgr.probe_multi_actor(&actor, &rem, &2);
     assert!(res_g.passed);
     assert!(mgr.pending().is_some());
     assert_eq!(mgr.pending().unwrap().unlock_at, 10_060);
@@ -395,11 +396,25 @@ fn guardian_recovery_any_one_cancels_and_silence_executes() {
     );
     let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
 
-    // Invalid config rejected
+    // Invalid config rejected (both 0 and > len kill || -> && and > -> <)
     assert_eq!(
         mgr.try_propose_guardian_recovery(&new_pks, &0),
         Err(Ok(fleet_manager::ManagerError::InvalidGuardianConfig))
     );
+    assert_eq!(
+        mgr.try_propose_guardian_recovery(&new_pks, &2),
+        Err(Ok(fleet_manager::ManagerError::InvalidGuardianConfig))
+    );
+    assert_eq!(
+        mgr.try_propose_guardian_rotation(&new_pks, &0, &0, &vec![&env, 0u32], &vec![&env, BytesN::from_array(&env, &[0u8; 2420])]),
+        Err(Ok(fleet_manager::ManagerError::InvalidGuardianConfig))
+    );
+    assert_eq!(
+        mgr.try_propose_guardian_rotation(&new_pks, &2, &0, &vec![&env, 0u32], &vec![&env, BytesN::from_array(&env, &[0u8; 2420])]),
+        Err(Ok(fleet_manager::ManagerError::InvalidGuardianConfig))
+    );
+    assert_eq!(mgr.recovery_delay_secs(), 180);
+    assert!(mgr.is_demo_recovery_delay());
     assert_eq!(
         mgr.try_execute_guardian_recovery(),
         Err(Ok(fleet_manager::ManagerError::NoPendingRecovery))

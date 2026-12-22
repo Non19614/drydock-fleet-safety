@@ -672,4 +672,106 @@ mod tests {
         let ver: u32 = env.invoke_contract(&prod, &symbol_short!("ping"), vec![&env]);
         assert_eq!(ver, 2);
     }
+
+    #[test]
+    fn account_fleet_manager_attestation_guardian_and_getters_kill_all_mutants() {
+        use ed25519_dalek::{Signer as EdSigner, SigningKey as EdSigningKey};
+        use fips204::ml_dsa_44;
+        use fips204::traits::{SerDes, Signer as PqSigner};
+
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| l.timestamp = 5_000);
+
+        let admin = Address::generate(&env);
+        let v1 = env.deployer().upload_contract_wasm(ACCT_V1);
+        let v2 = env.deployer().upload_contract_wasm(ACCT_V2);
+        let (pq_pk_raw, pq_sk) = ml_dsa_44::try_keygen().unwrap();
+        let pq_pk = BytesN::from_array(&env, &pq_pk_raw.into_bytes());
+        let ed_sk = EdSigningKey::from_bytes(&[55u8; 32]);
+        let ed_pk = BytesN::from_array(&env, &ed_sk.verifying_key().to_bytes());
+        let repo_hash = BytesN::from_array(&env, &[0x66u8; 32]);
+        let wrong_repo = BytesN::from_array(&env, &[0x77u8; 32]);
+
+        let mgr_id = env.register(
+            AccountFleetManager,
+            (&admin, &v1, &60u64, &pq_pk, &ed_pk, &repo_hash, &true),
+        );
+        let mgr = AccountFleetManagerClient::new(&env, &mgr_id);
+        assert!(mgr.canary_account().is_none());
+        let canary = mgr.bootstrap_canary(&BytesN::from_array(&env, &[1u8; 32]));
+        assert_eq!(mgr.canary_account(), Some(canary));
+
+        // Probe v2_good -> arms timelock; unattested promote MUST fail (#11)
+        mgr.stage_canary(&v2);
+        mgr.probe_canary();
+        env.ledger().with_mut(|l| l.timestamp = 5_060);
+        assert_eq!(
+            mgr.try_promote_prod(&v2),
+            Err(Ok(AcctMgrError::UnattestedWasm))
+        );
+
+        let xdr_b = mgr_id.to_xdr(&env);
+        let mut tmp = std::vec![0u8; xdr_b.len() as usize];
+        xdr_b.copy_into_slice(&mut tmp);
+        let net_id: [u8; 32] = env.ledger().network_id().into();
+
+        // Wrong nonce & wrong repo rejected on submit_attestation
+        assert_eq!(
+            mgr.try_submit_attestation(&1, &v2, &repo_hash, &5_060, &BytesN::from_array(&env, &[0u8; 64])),
+            Err(Ok(AcctMgrError::InvalidNonce))
+        );
+        assert_eq!(
+            mgr.try_submit_attestation(&0, &v2, &wrong_repo, &5_060, &BytesN::from_array(&env, &[0u8; 64])),
+            Err(Ok(AcctMgrError::WrongRepoHash))
+        );
+
+        // Submit 2 valid attestations (nonce 0 -> 1 -> 2) to kill +1 -> -1 and +1 -> *1
+        for n in [0u64, 1u64] {
+            let mut msg = std::vec::Vec::new();
+            msg.extend_from_slice(b"DRYDOCK_SEP55_V2");
+            msg.extend_from_slice(&tmp);
+            msg.extend_from_slice(&net_id);
+            msg.extend_from_slice(&n.to_be_bytes());
+            msg.extend_from_slice(&v2.to_array());
+            msg.extend_from_slice(&repo_hash.to_array());
+            msg.extend_from_slice(&5_060u64.to_be_bytes());
+            let sig = BytesN::from_array(&env, &ed_sk.sign(&msg).to_bytes());
+            mgr.submit_attestation(&n, &v2, &repo_hash, &5_060, &sig);
+        }
+        mgr.promote_prod(&v2);
+        assert_eq!(mgr.prod_wasm(), v2);
+
+        // Guardian veto & unpause: wrong nonce rejected, valid nonces 0 -> 1 -> 2 -> 3
+        assert_eq!(
+            mgr.try_guardian_veto(&1, &BytesN::from_array(&env, &[0u8; 2420])),
+            Err(Ok(AcctMgrError::InvalidNonce))
+        );
+        let sign_pq = |act: &[u8], n: u64, h: &BytesN<32>| {
+            let mut m = std::vec::Vec::new();
+            m.extend_from_slice(act);
+            m.extend_from_slice(&tmp);
+            m.extend_from_slice(&net_id);
+            m.extend_from_slice(&n.to_be_bytes());
+            m.extend_from_slice(&h.to_array());
+            BytesN::from_array(&env, &pq_sk.try_sign(&m, &[]).unwrap())
+        };
+        let vs0 = sign_pq(b"DRYDOCK_VETO_V2", 0, &v2);
+        mgr.guardian_veto(&0, &vs0);
+        assert!(mgr.is_paused());
+        assert_eq!(
+            mgr.try_guardian_unpause(&0, &BytesN::from_array(&env, &[0u8; 2420])),
+            Err(Ok(AcctMgrError::InvalidNonce))
+        );
+        let us1 = sign_pq(b"DRYDOCK_UNPAUSE_V2", 1, &v2);
+        mgr.guardian_unpause(&1, &us1);
+        assert!(!mgr.is_paused());
+        // Second cycle (nonce 2 -> 3) kills +1 -> *1 on both veto and unpause
+        let vs2 = sign_pq(b"DRYDOCK_VETO_V2", 2, &v2);
+        mgr.guardian_veto(&2, &vs2);
+        assert!(mgr.is_paused());
+        let us3 = sign_pq(b"DRYDOCK_UNPAUSE_V2", 3, &v2);
+        mgr.guardian_unpause(&3, &us3);
+        assert!(!mgr.is_paused());
+    }
 }
