@@ -79,7 +79,7 @@ The [live site](https://non19614.github.io/drydock-fleet-safety/) has three ways
 
 On the Wallet page the key is made in your browser, funded by Friendbot and kept only in that browser. You can show it, copy it or forget it. The server never sees it. There is also an optional "promote early" button. The server tries to switch the fleet to the new code before the wait is over, and the contract refuses it (`Error(Contract, #8)`). The page shows that refusal, then you sign the withdrawal while the update is still pending and check it on-chain.
 
-The server sleeps when nobody uses it. If you arrive first, a small card shows it waking up (usually under a minute). Two runs can go at the same time. If more visitors arrive, they wait in a short queue and the page shows your place in line. Each visitor can start one run a minute, and a daily cap protects the shared testnet reserve: if it is reached, the page says to come back after 00:00 UTC. The replay on the landing page, the Judges page and `npm test` do not need the server at all. All of it is testnet money. It is free and has no value.
+The server sleeps when nobody uses it. If you arrive first, a small card shows it waking up (usually under a minute). Two runs can go at the same time. If more visitors arrive, they wait in a short queue and the page shows your place in line. Each visitor can start one run a minute, and a daily cap protects the shared testnet reserve: if it is reached, the page says to come back after 00:00 UTC. That means what you see depends on how many people are trying it at the same time as you. The replay on the landing page, the Judges page and `npm test` do not need the server at all. All of it is testnet money. It is free and has no value.
 
 ## How it works
 
@@ -158,7 +158,7 @@ The result is what I expected and not what I would like. The real-user test catc
 Also true:
 
 - The off-chain build verifier is a trusted key.
-- The code was reviewed by a separate AI agent. It has not had a professional audit.
+- It has not had a professional audit. Every claim in this README was checked against its command and transaction, not against a security firm's playbook.
 - If three guardians lose their keys, veto and unpause freeze. There is a long-delay recovery path where any one guardian can cancel.
 
 ## Is this a real problem on Stellar?
