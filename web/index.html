@@ -392,6 +392,7 @@
             <tr><td><code>INC-01</code></td><td>2026-12-22</td><td><b>RESOLVED</b></td><td>Factory N=10 distinct-owner live run initially failed with <code>Error(Auth, InvalidAction)</code> because Protocol 30 returns <code>sorobanCredentialsAddressV2</code>; fixed matcher and verified N=10 distinct owners + 50-member fleet live.</td></tr>
             <tr><td><code>INC-02</code></td><td>2026-12-22</td><td><b>MITIGATED</b></td><td>Blind trojan <code>S6_15</code> passed 2 full withdrawals and skimmed 50% on partial withdrawals; split Cycle 2 into two partial withdrawals.</td></tr>
             <tr><td><code>INC-03</code></td><td>2026-12-22</td><td><b>OPEN_LIMIT</b></td><td>Fresh holdout batch (frozen defences) missed 3/15 (<code>H02</code> 4th withdraw, <code>H07</code> mod-10 skim, <code>H12</code> 50% address-hash bit); mitigated by timelock + exit + 3-of-5 ML-DSA-44 guardian veto.</td></tr>
+            <tr><td><code>INC-04</code></td><td>2026-12-21..22</td><td><b>MITIGATED</b></td><td>While the repo was private and before <code>heartbeat.yml</code> was added, GitHub Actions <code>on: schedule</code> dropped the <code>20:00Z</code> and <code>21:00Z</code> hourly runs on 2026-12-21 (2h04m gap after <code>19:56Z</code>, plus 4 initial bootstrap failures <code>50884348389</code>–<code>50885362979</code>). Adding <code>heartbeat.yml</code> restored hourly runs from <code>22:00Z</code> onward; failed runs remain visible in the public Actions log.</td></tr>
           </tbody>
         </table>
       </div>

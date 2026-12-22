@@ -373,6 +373,13 @@ const server = http.createServer((req, res) => {
         component: "Fresh Holdout Misses (H02, H07, H12)",
         note: "Frozen pre-checks missed 3/15 fresh holdout trojans (4th-withdraw siphon, mod-10 rounding skim, 50% address-hash bit); mitigated by timelock + exit + 3-of-5 ML-DSA-44 guardian veto.",
       },
+      {
+        id: "INC-04",
+        date: "2026-12-21..22",
+        status: "MITIGATED",
+        component: "Hourly Proof Cadence (Pre-Heartbeat & Private Repo)",
+        note: "While the repo was private and before heartbeat.yml was added, GitHub Actions on: schedule dropped the 20:00Z and 21:00Z hourly runs on 2026-12-21 (2h04m gap after 19:56Z, plus 4 initial bootstrap failures 50884348389-50885362979). Adding heartbeat.yml restored hourly runs from 22:00Z onward; failed runs remain visible in the public Actions log.",
+      },
     ];
     fetchProofBranchHistory().then((items) => {
       res.writeHead(200, { "Content-Type": "application/json" });
