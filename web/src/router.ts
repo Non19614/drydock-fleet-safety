@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-export type Route = "/" | "/app/probe" | "/app/upgrade" | "/app/fleet" | "/judge" | "/limits";
-const ROUTES: Route[] = ["/", "/app/probe", "/app/upgrade", "/app/fleet", "/judge", "/limits"];
+export type Route = "/" | "/app/probe" | "/app/upgrade" | "/app/fleet" | "/app/wallet" | "/judge" | "/limits";
+const ROUTES: Route[] = ["/", "/app/probe", "/app/upgrade", "/app/fleet", "/app/wallet", "/judge", "/limits"];
 
 /** Returns the route for a "#/…" hash, "/" for an empty hash, or null for in-page anchors like "#replay". */
 export function parse(hash: string): Route | null {

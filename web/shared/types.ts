@@ -173,3 +173,43 @@ export interface ApiErrorResponse {
   ok?: false;
   error: string;
 }
+
+export type WalletDemoStepId = "fund" | "deploy" | "vault" | "stage";
+
+export interface WalletDemoStep {
+  id: WalletDemoStepId;
+  label: string;
+  status: "pending" | "running" | "done" | "failed";
+  tx?: string;
+  ms?: number;
+}
+
+export interface WalletDemoSession {
+  managerId: string;
+  vaultId: string;
+  timelockSeconds: 60;
+  networkPassphrase: string;
+  rpcUrl: string;
+  adminPublicKey: string;
+  txs: {
+    deployManager: string;
+    deployVault: string;
+    stageCandidate: string;
+  };
+}
+
+export interface WalletDemoJob {
+  ok: true;
+  status: "running" | "done" | "failed";
+  elapsedMs: number;
+  steps: WalletDemoStep[];
+  session?: WalletDemoSession;
+  error?: string;
+}
+
+export interface WalletDemoEarlyPromote {
+  ok: true;
+  rejected: boolean;
+  errorCode: number | null;
+  error: string;
+}

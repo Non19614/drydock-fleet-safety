@@ -10,6 +10,7 @@ import { Landing } from "./pages/Landing";
 import { Probe } from "./pages/Probe";
 import { Upgrade } from "./pages/Upgrade";
 import { Fleet } from "./pages/Fleet";
+import { Wallet } from "./pages/Wallet";
 import { Judge } from "./pages/Judge";
 import { Limits } from "./pages/Limits";
 
@@ -29,10 +30,11 @@ export function useServer(): { state: Srv; ready: boolean; note: string; recheck
   return { state, ready: snap.phase === "online" || snap.phase === "stalled", note, recheck: () => startServerCheck(true) };
 }
 
-const NAV: { r: Route; label: string; icon: "probe" | "clock" | "fleet" | "check" | "limits" }[] = [
+const NAV: { r: Route; label: string; icon: "probe" | "clock" | "fleet" | "wallet" | "check" | "limits" }[] = [
   { r: "/app/probe", label: "Try it", icon: "probe" },
   { r: "/app/upgrade", label: "The wait", icon: "clock" },
   { r: "/app/fleet", label: "Fleet", icon: "fleet" },
+  { r: "/app/wallet", label: "Wallet", icon: "wallet" },
   { r: "/judge", label: "Judges", icon: "check" },
   { r: "/limits", label: "Limits", icon: "limits" },
 ];
@@ -43,11 +45,11 @@ function Shell({ route, srv, children }: { route: Route; srv: ReturnType<typeof 
       <aside className="side" aria-label="Main">
         <a className="brand" href={href("/")}><Mark /> Drydock</a>
         <span className="eyebrow grp">App</span>
-        {NAV.slice(0, 3).map((n) => (
+        {NAV.slice(0, 4).map((n) => (
           <a key={n.r} className="nav" href={href(n.r)} aria-current={route === n.r ? "page" : undefined}><Icon name={n.icon} />{n.label}</a>
         ))}
         <span className="eyebrow grp">Verify</span>
-        {NAV.slice(3).map((n) => (
+        {NAV.slice(4).map((n) => (
           <a key={n.r} className="nav" href={href(n.r)} aria-current={route === n.r ? "page" : undefined}><Icon name={n.icon} />{n.label}</a>
         ))}
         <div className="grow" />
@@ -96,6 +98,7 @@ export function App() {
           {route === "/app/probe" && <Probe srv={srv} />}
           {route === "/app/upgrade" && <Upgrade />}
           {route === "/app/fleet" && <Fleet />}
+          {route === "/app/wallet" && <Wallet srv={srv} />}
           {route === "/judge" && <Judge />}
           {route === "/limits" && <Limits />}
         </Shell>

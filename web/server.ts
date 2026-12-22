@@ -17,6 +17,7 @@ const {
   Asset,
   Address,
   Contract,
+  StrKey,
   xdr,
   nativeToScVal,
   scValToNative,
@@ -39,6 +40,11 @@ import type {
   TryOneMinuteStep,
   TryOneMinuteStepId,
   TryOneMinuteStepStatus,
+  WalletDemoEarlyPromote,
+  WalletDemoJob,
+  WalletDemoSession,
+  WalletDemoStep,
+  WalletDemoStepId,
 } from "./shared/types.js";
 
 interface Sep55VerifierModule {
@@ -206,6 +212,58 @@ interface StoredTryOneMinuteJob {
 }
 
 const tryOneMinuteJobs = new Map<string, StoredTryOneMinuteJob>();
+
+const walletDemoIpHits = new Map<string, number[]>();
+const WALLET_DEMO_WINDOW_MS = 60_000;
+const WALLET_DEMO_MAX_PER_MIN = Number(process.env.WALLET_DEMO_MAX_PER_MIN || 1);
+const WALLET_DEMO_JOB_TTL_MS = 15 * 60 * 1000;
+const WALLET_DEMO_MAX_JOBS = 20;
+
+interface StoredWalletDemoJob {
+  id: string;
+  createdAt: number;
+  finishedAt?: number;
+  status: "running" | "done" | "failed";
+  steps: WalletDemoStep[];
+  session?: WalletDemoSession;
+  adminKeypair?: StellarSdk.Keypair;
+  candidateWasmHash?: Buffer;
+  error?: string;
+}
+
+const walletDemoJobs = new Map<string, StoredWalletDemoJob>();
+const wasmHashCache = new Map<string, Buffer>();
+
+function pruneWalletDemoJobs(): void {
+  const now = Date.now();
+  for (const [id, job] of walletDemoJobs.entries()) {
+    if (now - job.createdAt > WALLET_DEMO_JOB_TTL_MS) {
+      walletDemoJobs.delete(id);
+    }
+  }
+  while (walletDemoJobs.size > WALLET_DEMO_MAX_JOBS) {
+    const oldestKey = walletDemoJobs.keys().next().value;
+    if (!oldestKey) break;
+    walletDemoJobs.delete(oldestKey);
+  }
+}
+
+function checkWalletDemoRate(ip: string): boolean {
+  if (tryOneMinuteInFlight) return false;
+  const now = Date.now();
+  const arr = (walletDemoIpHits.get(ip) || []).filter((t) => now - t < WALLET_DEMO_WINDOW_MS);
+  if (arr.length >= WALLET_DEMO_MAX_PER_MIN) return false;
+  arr.push(now);
+  walletDemoIpHits.set(ip, arr);
+  return true;
+}
+
+function recordWalletDemoHit(ip: string): void {
+  const now = Date.now();
+  const arr = (walletDemoIpHits.get(ip) || []).filter((t) => now - t < WALLET_DEMO_WINDOW_MS);
+  arr.push(now);
+  walletDemoIpHits.set(ip, arr);
+}
 
 interface StoredProbeJob {
   id: string;
@@ -377,6 +435,219 @@ async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefun
   await fundWithBackoff(alicePub);
   await sleep(4000);
   return "friendbot";
+}
+
+async function waitForAccountReady(pubKey: string): Promise<void> {
+  for (let i = 0; i < 16; i++) {
+    try {
+      await serverRpc.getAccount(pubKey);
+      return;
+    } catch {
+      await sleep(500);
+    }
+  }
+  await serverRpc.getAccount(pubKey);
+}
+
+async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | "friendbot"> {
+  if (RESERVE_SECRET_KEY) {
+    try {
+      const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+      const acct = await serverRpc.getAccount(reserve.publicKey());
+      const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
+        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "200" }))
+        .setTimeout(60)
+        .build();
+      tx.sign(reserve);
+      const sent = await serverRpc.sendTransaction(tx);
+      if (sent.status !== "ERROR") {
+        for (let i = 0; i < 30; i++) {
+          await sleep(1000);
+          const g = await serverRpc.getTransaction(sent.hash);
+          if (g.status === "SUCCESS") return "prefunded_reserve";
+          if (g.status === "FAILED") break;
+        }
+      }
+    } catch {
+      // Fall back to Friendbot
+    }
+  }
+  await fundWithBackoff(adminPub);
+  await waitForAccountReady(adminPub);
+  return "friendbot";
+}
+
+async function ensureWasmUploaded(
+  relPath: string,
+  admin: StellarSdk.Keypair,
+  forceReupload = false
+): Promise<Buffer> {
+  if (!forceReupload) {
+    const cached = wasmHashCache.get(relPath);
+    if (cached) return cached;
+  }
+  const wasmBuf = fs.readFileSync(path.join(ROOT_DIR, relPath));
+  const localHash = crypto.createHash("sha256").update(wasmBuf).digest();
+  if (!forceReupload) {
+    try {
+      const ledgerKey = xdr.LedgerKey.contractCode(
+        new xdr.LedgerKeyContractCode({ hash: localHash })
+      );
+      const res = await serverRpc.getLedgerEntries(ledgerKey);
+      if (Array.isArray(res.entries) && res.entries.length > 0) {
+        wasmHashCache.set(relPath, localHash);
+        return localHash;
+      }
+    } catch {
+      // Proceed to upload if ledger-entry check fails
+    }
+  }
+  const up = await sendOp(`upload_${path.basename(relPath)}`, admin, Operation.uploadContractWasm({ wasm: wasmBuf }));
+  const uploadedHash = Buffer.from(up.retval as Uint8Array);
+  wasmHashCache.set(relPath, uploadedHash);
+  return uploadedHash;
+}
+
+type WalletDemoStepCallback = (
+  id: WalletDemoStepId,
+  status: "pending" | "running" | "done" | "failed",
+  tx?: string,
+  ms?: number
+) => void;
+
+async function runWalletDemoSetup(
+  admin: StellarSdk.Keypair,
+  onStep: WalletDemoStepCallback
+): Promise<{ session: WalletDemoSession; candidateWasmHash: Buffer }> {
+  const dummyPqPk = Buffer.alloc(1312, 7);
+  const dummyAttPk = Buffer.alloc(32, 9);
+  const dummyRepoHash = Buffer.alloc(32, 5);
+
+  // Step 1: fund only a fresh admin (NEVER the visitor)
+  let t0 = Date.now();
+  onStep("fund", "running");
+  try {
+    await fundSingleAdmin(admin.publicKey());
+    onStep("fund", "done", undefined, Date.now() - t0);
+  } catch (e) {
+    onStep("fund", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
+
+  // Step 2: deploy manager (60s timelock, MultiActor) + bootstrap_canary
+  t0 = Date.now();
+  onStep("deploy", "running");
+  let depMgr: SendOpResult;
+  let managerId: string;
+  let mgr: StellarSdk.Contract;
+  try {
+    const deployWithCache = async (forceReupload: boolean): Promise<SendOpResult> => {
+      const wV1 = await ensureWasmUploaded("wasm/vault_v1.wasm", admin, forceReupload);
+      const wMgr = await ensureWasmUploaded("wasm/fleet_manager.wasm", admin, forceReupload);
+      return sendOp(
+        "wallet_demo_deploy_mgr",
+        admin,
+        Operation.createCustomContract({
+          address: new Address(admin.publicKey()),
+          wasmHash: wMgr,
+          salt: crypto.randomBytes(32),
+          constructorArgs: [
+            scAddr(admin.publicKey()),
+            scAddr(XLM_SAC),
+            scBytes(wV1),
+            scU32(1), // Mode::MultiActor
+            scU64(60),
+            xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
+            scU32(1),
+            scBytes(dummyAttPk),
+            scBytes(dummyRepoHash),
+            scBool(false),
+          ],
+        })
+      );
+    };
+    try {
+      depMgr = await deployWithCache(false);
+    } catch {
+      wasmHashCache.delete("wasm/vault_v1.wasm");
+      wasmHashCache.delete("wasm/fleet_manager.wasm");
+      depMgr = await deployWithCache(true);
+    }
+    managerId = String(depMgr.retval);
+    mgr = new Contract(managerId);
+    await sendOp(
+      "wallet_demo_bootstrap_canary",
+      admin,
+      mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+    );
+    onStep("deploy", "done", depMgr.hash, Date.now() - t0);
+  } catch (e) {
+    onStep("deploy", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
+
+  // Step 3: deploy_prod_batch -> prod vault v1
+  t0 = Date.now();
+  onStep("vault", "running");
+  let depVault: SendOpResult;
+  let vaultId: string;
+  try {
+    depVault = await sendOp(
+      "wallet_demo_deploy_vault",
+      admin,
+      mgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
+    );
+    const deployedList = depVault.retval as string[];
+    vaultId = String(deployedList[0] || "");
+    onStep("vault", "done", depVault.hash, Date.now() - t0);
+  } catch (e) {
+    onStep("vault", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
+
+  // Step 4: stage_canary with vault_v2_good
+  t0 = Date.now();
+  onStep("stage", "running");
+  let stageRes: SendOpResult;
+  let wV2Good: Buffer;
+  try {
+    const stageWithCache = async (forceReupload: boolean): Promise<{ res: SendOpResult; hash: Buffer }> => {
+      const h = await ensureWasmUploaded("wasm/vault_v2_good.wasm", admin, forceReupload);
+      const res = await sendOp("wallet_demo_stage_v2_good", admin, mgr.call("stage_canary", scBytes(h)));
+      return { res, hash: h };
+    };
+    try {
+      const r = await stageWithCache(false);
+      stageRes = r.res;
+      wV2Good = r.hash;
+    } catch {
+      wasmHashCache.delete("wasm/vault_v2_good.wasm");
+      const r = await stageWithCache(true);
+      stageRes = r.res;
+      wV2Good = r.hash;
+    }
+    onStep("stage", "done", stageRes.hash, Date.now() - t0);
+  } catch (e) {
+    onStep("stage", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
+
+  return {
+    session: {
+      managerId,
+      vaultId,
+      timelockSeconds: 60,
+      networkPassphrase: NET,
+      rpcUrl: RPC_URL,
+      adminPublicKey: admin.publicKey(),
+      txs: {
+        deployManager: depMgr.hash,
+        deployVault: depVault.hash,
+        stageCandidate: stageRes.hash,
+      },
+    },
+    candidateWasmHash: wV2Good,
+  };
 }
 
 export type StepProgressCallback = (
@@ -700,6 +971,170 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       };
       sendJson(res, 200, body);
     });
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl === "/api/wallet-demo/start") {
+    const ip = req.socket.remoteAddress || "unknown";
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let aborted = false;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > 4096) {
+        aborted = true;
+        const err: ApiErrorResponse = { error: "Request body too large" };
+        sendJson(res, 413, err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (aborted) return;
+      let publicKey = "";
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { publicKey?: unknown };
+        publicKey = typeof parsed?.publicKey === "string" ? parsed.publicKey.trim() : "";
+      } catch {
+        const err: ApiErrorResponse = { error: "Invalid JSON body; expected { publicKey: \"G...\" }" };
+        sendJson(res, 400, err);
+        return;
+      }
+      if (!publicKey || !StrKey.isValidEd25519PublicKey(publicKey)) {
+        const err: ApiErrorResponse = { error: "Invalid Stellar Ed25519 publicKey (expected G...)" };
+        sendJson(res, 400, err);
+        return;
+      }
+      if (!checkWalletDemoRate(ip)) {
+        const err: ApiErrorResponse = {
+          error: "Rate limit exceeded for /api/wallet-demo/start (max 1/min per IP, 1 concurrent demo job)",
+        };
+        sendJson(res, 429, err, { "Retry-After": "60" });
+        return;
+      }
+
+      pruneWalletDemoJobs();
+      const jobId = crypto.randomBytes(12).toString("hex");
+      const createdAt = Date.now();
+      const admin = Keypair.random();
+      const job: StoredWalletDemoJob = {
+        id: jobId,
+        createdAt,
+        status: "running",
+        adminKeypair: admin,
+        steps: [
+          { id: "fund", label: "Fund disposable Testnet admin", status: "pending" },
+          { id: "deploy", label: "Deploy 60s timelock manager & canary", status: "pending" },
+          { id: "vault", label: "Deploy prod vault v1", status: "pending" },
+          { id: "stage", label: "Stage candidate vault_v2_good", status: "pending" },
+        ],
+      };
+      walletDemoJobs.set(jobId, job);
+      tryOneMinuteInFlight = true;
+
+      sendJson(res, 202, { ok: true, jobId });
+
+      void (async () => {
+        try {
+          const { session, candidateWasmHash } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
+            const target = job.steps.find((s) => s.id === id);
+            if (!target) return;
+            target.status = status;
+            if (tx !== undefined) target.tx = tx;
+            if (ms !== undefined) target.ms = ms;
+          });
+          job.finishedAt = Date.now();
+          job.session = session;
+          job.candidateWasmHash = candidateWasmHash;
+          job.status = "done";
+        } catch (e: unknown) {
+          job.finishedAt = Date.now();
+          job.status = "failed";
+          job.error = e instanceof Error ? e.message : String(e);
+        } finally {
+          recordWalletDemoHit(ip);
+          tryOneMinuteInFlight = false;
+        }
+      })();
+    });
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.startsWith("/api/wallet-demo/") && reqUrl.split("?")[0]?.endsWith("/early-promote")) {
+    pruneWalletDemoJobs();
+    const cleanPath = reqUrl.split("?")[0] || "";
+    const jobId = decodeURIComponent(
+      cleanPath.slice("/api/wallet-demo/".length, cleanPath.length - "/early-promote".length)
+    );
+    const job = walletDemoJobs.get(jobId);
+    if (!job) {
+      const err: ApiErrorResponse = { error: "Wallet demo job not found or expired" };
+      sendJson(res, 404, err);
+      return;
+    }
+    if (job.status !== "done" || !job.session || !job.adminKeypair || !job.candidateWasmHash) {
+      const err: ApiErrorResponse = { error: `Wallet demo session is not ready (status=${job.status})` };
+      sendJson(res, 409, err);
+      return;
+    }
+    const session = job.session;
+    const adminKp = job.adminKeypair;
+    const candidateHash = job.candidateWasmHash;
+    void (async () => {
+      try {
+        const acct = await serverRpc.getAccount(adminKp.publicKey());
+        const mgr = new Contract(session.managerId);
+        const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "200000" })
+          .addOperation(mgr.call("promote_prod", scBytes(candidateHash)))
+          .setTimeout(60)
+          .build();
+        const sim = await serverRpc.simulateTransaction(tx);
+        if ("error" in sim && sim.error) {
+          const m = sim.error.match(/Error\(Contract,\s*#(\d+)\)/);
+          const body: WalletDemoEarlyPromote = {
+            ok: true,
+            rejected: true,
+            errorCode: m ? Number(m[1]) : null,
+            error: sim.error,
+          };
+          sendJson(res, 200, body);
+          return;
+        }
+        // Simulation succeeded — NEVER submit it; report rejected: false honestly.
+        const body: WalletDemoEarlyPromote = {
+          ok: true,
+          rejected: false,
+          errorCode: null,
+          error: "",
+        };
+        sendJson(res, 200, body);
+      } catch (e: unknown) {
+        const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
+        sendJson(res, 502, err);
+      }
+    })();
+    return;
+  }
+
+  if (req.method === "GET" && reqUrl.startsWith("/api/wallet-demo/")) {
+    pruneWalletDemoJobs();
+    const jobId = decodeURIComponent(reqUrl.slice("/api/wallet-demo/".length).split("?")[0] || "");
+    const job = walletDemoJobs.get(jobId);
+    if (!job) {
+      const err: ApiErrorResponse = { error: "Wallet demo job not found or expired" };
+      sendJson(res, 404, err);
+      return;
+    }
+    const body: WalletDemoJob = {
+      ok: true,
+      status: job.status,
+      elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
+      steps: job.steps,
+      ...(job.session ? { session: job.session } : {}),
+      ...(job.error ? { error: job.error } : {}),
+    };
+    sendJson(res, 200, body);
     return;
   }
 

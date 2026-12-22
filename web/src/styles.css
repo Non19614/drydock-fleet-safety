@@ -405,3 +405,27 @@ code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
   .boot-mini { right: auto; }
   .boot.inline { left: auto; right: auto; bottom: auto; }
 }
+
+/* ── wallet page ── */
+.ws { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 18px; border-radius: var(--r-tile); background: var(--tile); opacity: 0.42; transition: opacity 400ms var(--ease-rise), box-shadow 400ms, transform 500ms var(--spring-ui); }
+.ws.active { opacity: 1; box-shadow: inset 0 0 0 1px var(--green-edge); transform: translateY(-1px); }
+.ws.done { opacity: 1; }
+.wn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--control); color: var(--muted); }
+.ws.active .wn { background: var(--green-soft); color: var(--green); }
+.ws.done .wn { background: var(--green); color: #002d1d; animation: pop 460ms var(--ease-pop) both; }
+.wb h3 { font-size: 1.04rem; font-weight: 800; }
+.wd { margin-top: 6px; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.wd code { font-size: 0.82em; color: var(--sand); }
+.wa { align-self: center; }
+.secret { margin-top: 10px; }
+.secret summary { cursor: pointer; color: var(--dim); font-size: 0.82rem; }
+.secret p { margin: 8px 0; font-size: 0.8rem; color: var(--amber); }
+.wait { padding: 18px 22px; border-radius: var(--r-tile); background: #0d0d0d; border: 1px solid var(--hairline); }
+.wait .clock { font-size: clamp(2.4rem, 7vw, 3.6rem); }
+.card.stack { gap: 14px; }
+@media (max-width: 960px) {
+  .ws { grid-template-columns: 38px minmax(0, 1fr); }
+  .wa { grid-column: 2; }
+  .bottom { grid-template-columns: repeat(6, 1fr); }
+  .bottom .nav { font-size: 0.6rem; }
+}
