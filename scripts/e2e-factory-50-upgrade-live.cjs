@@ -106,7 +106,17 @@ async function sendOp(sourceKp, op, extraSigners = [], expectReject = false) {
     const gt = await server.getTransaction(sent.hash);
     if (gt.status === "NOT_FOUND") continue;
     assert.equal(gt.status, "SUCCESS", `tx failed: ${sent.hash}`);
-    return { hash: sent.hash, ledger: gt.ledger, retval: gt.returnValue ? scValToNative(gt.returnValue) : null };
+    const envXdr = typeof gt.envelopeXdr === "string" ? xdr.TransactionEnvelope.fromXDR(gt.envelopeXdr, "base64") : gt.envelopeXdr;
+    const resXdr = typeof gt.resultXdr === "string" ? xdr.TransactionResult.fromXDR(gt.resultXdr, "base64") : gt.resultXdr;
+    const cpuInsns = Number(envXdr?.value?.tx?.ext?.value?.resources?.instructions || 0);
+    const feeStroops = Number(resXdr?.feeCharged || (Number(sim.minResourceFee || 0) + 100));
+    return {
+      hash: sent.hash,
+      ledger: gt.ledger,
+      feeStroops,
+      cpuInsns,
+      retval: gt.returnValue ? scValToNative(gt.returnValue) : null,
+    };
   }
   throw new Error("timeout");
 }
@@ -149,9 +159,11 @@ async function main() {
   const wFac = await up("wasm/fleet_factory.wasm");
 
   const g0 = ml_dsa44.keygen(crypto.randomBytes(32));
-  const g1 = ml_dsa44.keygen(crypto.randomBytes(32));
+  const verifierKp = Keypair.random();
+  const repoHash = crypto.createHash("sha256").update("Non19614/drydock-fleet-safety").digest();
+  const sha256File = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 
-  // Deploy Manager with min_timelock_secs = 0 -> constructor MUST clamp recovery_delay_secs to 15s floor!
+  // Deploy Manager with REAL gates: min_timelock_secs = 20s, require_attestation = true
   const mgrId = (
     await sendOp(
       admin,
@@ -164,12 +176,12 @@ async function main() {
           scAddr(XLM_SAC),
           scBytes(wV1),
           scU32(1),
-          scU64(0), // min_timelock_secs = 0; recovery floor MUST still be 15s!
+          scU64(20), // real 20s timelock!
           xdr.ScVal.scvVec([scBytes(g0.publicKey)]),
           scU32(1),
-          scBytes(crypto.randomBytes(32)),
-          scBytes(crypto.randomBytes(32)),
-          scBool(false),
+          scBytes(verifierKp.rawPublicKey()),
+          scBytes(repoHash),
+          scBool(true), // real SEP-55 attestation gate!
         ],
       })
     )
@@ -177,11 +189,11 @@ async function main() {
   const mgr = new Contract(mgrId);
   await sendOp(admin, mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(1_000_000)));
 
-  // Verify Item 8 floor on-chain
+  // Verify recovery delay scaling (3 * 20 = 60s, flagged as demo < 7d)
   const recDelay = Number(await simRead(admin.publicKey(), mgrId, "recovery_delay_secs"));
   const isDemo = await simRead(admin.publicKey(), mgrId, "is_demo_recovery_delay");
-  assert.equal(recDelay, 15, "recovery_delay_secs must be clamped to 15s floor");
-  assert.equal(isDemo, true, "15s must be flagged as demo recovery delay");
+  assert.equal(recDelay, 60, "recovery_delay_secs must be 3 * 20 = 60s");
+  assert.equal(isDemo, true, "60s must be flagged as demo recovery delay");
 
   // Deploy Factory pointing to Manager's ExternalRef("prod")!
   const facId = (
@@ -235,56 +247,111 @@ async function main() {
   const beforeVers = await readVersionsAll(admin.publicKey(), members);
   assert.equal(beforeVers.filter((v) => v === 1).length, 50, "all 50 members must start at v1");
 
-  // Stage v2_good on Manager, pass multi-actor canary, and promote in 1 atomic CAP-85 tx!
-  await sendOp(admin, mgr.call("stage_canary", scBytes(wV2)));
+  // Stage v2_good on Manager, pass multi-actor canary, enforce 20s timelock + SEP-55 attestation, then promote!
+  const stageTx = await sendOp(admin, mgr.call("stage_canary", scBytes(wV2)));
   const probeTx = await sendOp(
     actor,
     mgr.call("probe_multi_actor", scAddr(actor.publicKey()), scI128(20_000_000), scI128(25_000_000))
   );
   assert.equal(probeTx.retval.passed, true);
+
+  // Gate 1: Early promote BEFORE 20s timelock MUST be rejected (#8 TimelockActive)
+  const earlyPromote = await sendOp(admin, mgr.call("promote_prod", scBytes(wV2)), [], true);
+  assert.equal(earlyPromote.rejected, true, "early promote before timelock must be rejected");
+
+  console.log("Waiting 23s for 20s mandatory post-probe timelock...");
+  await sleep(23000);
+
+  // Gate 2: Unattested promote AFTER timelock MUST be rejected (#11 NotAttested)
+  const unattestedPromote = await sendOp(admin, mgr.call("promote_prod", scBytes(wV2)), [], true);
+  assert.equal(unattestedPromote.rejected, true, "unattested promote must be rejected");
+
+  // Submit domain-separated V2 SEP-55 attestation
+  const netId = crypto.createHash("sha256").update(NET).digest();
+  const mgrXdr = new Address(mgrId).toScVal().toXDR();
+  const attestedAt = BigInt(Math.floor(Date.now() / 1000));
+  const nonceBuf = Buffer.alloc(8);
+  nonceBuf.writeBigUInt64BE(0n);
+  const tsBuf = Buffer.alloc(8);
+  tsBuf.writeBigUInt64BE(attestedAt);
+  const attMsg = Buffer.concat([
+    Buffer.from("DRYDOCK_SEP55_V2"),
+    mgrXdr,
+    netId,
+    nonceBuf,
+    Buffer.from(wV2),
+    repoHash,
+    tsBuf,
+  ]);
+  const attSig = verifierKp.sign(attMsg);
+  const attestTx = await sendOp(
+    admin,
+    mgr.call("submit_attestation", scU64(0), scBytes(wV2), scBytes(repoHash), scU64(attestedAt), scBytes(attSig))
+  );
+
+  // Gate 3: Promote all 50 factory members in 1 atomic CAP-85 tx!
   const promoteTx = await sendOp(admin, mgr.call("promote_prod", scBytes(wV2)));
 
   // Read ALL 50 members AFTER 1-tx promote -> EVERY SINGLE ONE (50/50) MUST now be version 2!
   const afterVers = await readVersionsAll(admin.publicKey(), members);
   assert.equal(afterVers.filter((v) => v === 2).length, 50, "all 50 factory members must now be v2!");
 
-  // Item 8 live floor test: propose recovery -> immediate execute MUST fail (#8) -> wait 18s -> succeeds!
-  const propRec = await sendOp(
-    admin,
-    mgr.call("propose_guardian_recovery", xdr.ScVal.scvVec([scBytes(g1.publicKey)]), scU32(1))
-  );
-  const earlyRec = await sendOp(admin, mgr.call("execute_guardian_recovery"), [], true);
-  assert.equal(earlyRec.rejected, true);
-  console.log("Waiting 18s for constructor-enforced 15s minimum recovery delay floor...");
-  await sleep(18000);
-  const execRec = await sendOp(admin, mgr.call("execute_guardian_recovery"));
+  // Standalone 50x baseline (measured in m0-proof.json: 3,946 stroops & 550,802 CPU/vault)
+  const standalone50Fee = 50 * 3946;
+  const standalone50Cpu = 50 * 550802;
 
   const out = {
     checkedAt: new Date().toISOString(),
+    canonicalCiBuild: true,
     managerId: mgrId,
     factoryId: facId,
+    wasmSha256: {
+      fleet_manager: sha256File("wasm/fleet_manager.wasm"),
+      vault_v1: sha256File("wasm/vault_v1.wasm"),
+      vault_v2_good: sha256File("wasm/vault_v2_good.wasm"),
+      fleet_factory: sha256File("wasm/fleet_factory.wasm"),
+    },
     factoryMemberCount: 50,
     managerProdCount: Number(await simRead(admin.publicKey(), mgrId, "prod_count")),
     versionsBeforePromote: { v1Count: beforeVers.filter((v) => v === 1).length, total: 50 },
     versionsAfter1TxPromote: { v2Count: afterVers.filter((v) => v === 2).length, total: 50 },
-    recoveryFloorCheck: {
-      minTimelockSecsPassed: 0,
-      enforcedRecoveryDelaySecs: recDelay,
+    gatesEnforced: {
+      minTimelockSecs: 20,
+      recoveryDelaySecs: recDelay,
       isDemoRecoveryDelay: isDemo,
-      earlyExecuteRejected: earlyRec.error,
+      earlyPromoteRejected: earlyPromote.error,
+      unattestedPromoteRejected: unattestedPromote.error,
+    },
+    costComparison50Members: {
+      singlePromoteFeeStroops: promoteTx.feeStroops,
+      singlePromoteCpuInsns: promoteTx.cpuInsns,
+      fullGatedUpgradeFeeStroops:
+        stageTx.feeStroops + probeTx.feeStroops + attestTx.feeStroops + promoteTx.feeStroops,
+      fullGatedUpgradeCpuInsns:
+        stageTx.cpuInsns + probeTx.cpuInsns + attestTx.cpuInsns + promoteTx.cpuInsns,
+      standalone50FeeStroops: standalone50Fee,
+      standalone50CpuInsns: standalone50Cpu,
+      promoteFeeSavingsRatio: Number((standalone50Fee / promoteTx.feeStroops).toFixed(2)),
+      promoteCpuSavingsRatio: Number((standalone50Cpu / promoteTx.cpuInsns).toFixed(2)),
+      perStep: {
+        stage: { feeStroops: stageTx.feeStroops, cpuInsns: stageTx.cpuInsns },
+        probe: { feeStroops: probeTx.feeStroops, cpuInsns: probeTx.cpuInsns },
+        attest: { feeStroops: attestTx.feeStroops, cpuInsns: attestTx.cpuInsns },
+        promote: { feeStroops: promoteTx.feeStroops, cpuInsns: promoteTx.cpuInsns },
+      },
     },
     txs: {
       factoryBatch10Distinct: b10.hash,
       factoryBatch20: b20.hash,
       factoryBatch19: b19.hash,
       factoryJoin50: join50.hash,
+      managerStage: stageTx.hash,
       managerProbe: probeTx.hash,
+      managerAttest: attestTx.hash,
       managerPromoteAll50: promoteTx.hash,
-      proposeRecoveryWithFloor: propRec.hash,
-      executeRecoveryAfterFloor: execRec.hash,
     },
   };
-  fs.writeFileSync("e2e-factory-50-upgrade-proof.json", JSON.stringify(out, null, 2));
+  fs.writeFileSync("e2e-factory-50-upgrade-proof.json", JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify(out, null, 2));
 }
 

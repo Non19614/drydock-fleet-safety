@@ -16,7 +16,10 @@ async function read(cid, method) {
 }
 
 async function main() {
-  const proof = JSON.parse(fs.readFileSync("m2-m3-proof.json", "utf8"));
+  const proofFile = fs.existsSync("e2e-factory-50-upgrade-proof.json")
+    ? "e2e-factory-50-upgrade-proof.json"
+    : "m2-m3-proof.json";
+  const proof = JSON.parse(fs.readFileSync(proofFile, "utf8"));
   const cid = process.argv[2] || proof.managerId;
   const latest = await server.getLatestLedger();
   const [prodWasm, canaryWasm, pending, paused, nonce] = await Promise.all([

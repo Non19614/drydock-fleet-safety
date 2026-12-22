@@ -1,5 +1,6 @@
-// M6 Deployed-Equals-Built Verifier: compares SHA-256 of locally built WASMs in wasm/
-// against live deployed WASM bytecode hashes recorded in m0-proof.json & on Stellar Testnet.
+// M6 Deployed-Equals-Built Verifier: compares SHA-256 of canonical CI-built WASM
+// against the live deployed WASM bytecode fetched directly from Stellar Testnet.
+// Pass `--fetch-out <path>` to save the fetched on-chain WASM for `gh attestation verify`.
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const assert = require("node:assert/strict");
@@ -15,6 +16,8 @@ async function main() {
     : "m2-m3-proof.json";
   const proof = JSON.parse(fs.readFileSync(proofFile, "utf8"));
   const useArtifact = process.argv.includes("--artifact");
+  const fetchIdx = process.argv.indexOf("--fetch-out");
+  const fetchOut = fetchIdx !== -1 ? process.argv[fetchIdx + 1] : null;
   const freshPath = "target/wasm32v1-none/release/fleet_manager.wasm";
   const wasmPath = (!useArtifact && fs.existsSync(freshPath)) ? freshPath : "wasm/fleet_manager.wasm";
   const localMgr = fs.readFileSync(wasmPath);
@@ -23,11 +26,16 @@ async function main() {
   const onChainWasm = await server.getContractWasmByContractId(proof.managerId);
   const onChainHash = crypto.createHash("sha256").update(onChainWasm).digest("hex");
 
+  if (fetchOut) {
+    fs.writeFileSync(fetchOut, onChainWasm);
+  }
+
   assert.equal(localHash, onChainHash, `Deployed manager WASM hash does not match ${wasmPath}!`);
   console.log(JSON.stringify({
     verified: true,
     proofFile,
     comparedFile: wasmPath,
+    fetchedOut: fetchOut,
     managerId: proof.managerId,
     localSha256: localHash,
     onChainSha256: onChainHash,

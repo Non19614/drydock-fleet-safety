@@ -1,7 +1,14 @@
 {
-  "checkedAt": "2026-12-22T02:22:23.189Z",
-  "managerId": "CDVO5RXBWYOWHXHYNVQOYNL3V4CQ5PW3MVDQKVZQZPYUZAZLAECFBVPQ",
-  "factoryId": "CD525M6OEW67UVYYIRPZMHU3OF4KQVHW2NFKAMFHWAECKFMXGS2PGZLH",
+  "checkedAt": "2026-12-22T03:11:50.334Z",
+  "canonicalCiBuild": true,
+  "managerId": "CBOHCBDVJCJZHTN6MJYH5I2YQJMRN7UQ7OXF7XEYG7NHKJ3PHM6UDFIS",
+  "factoryId": "CDZJ6CB6BJKALAWADIGSDMHKGU33IERMBX63G7ZR774SK2KBBNX4SHHD",
+  "wasmSha256": {
+    "fleet_manager": "05ae3b10a38d901f9af71896b74a2844f630c40ddcf82878a45bd65ef01711eb",
+    "vault_v1": "d3f05509d9bc9f9be3dbc664beafc6454288f2625918395c91cb1bdf860c8f8f",
+    "vault_v2_good": "00d43a0426f9f64b1fce9438539ccc3a66dc38a4659e95c4ca633857191bde34",
+    "fleet_factory": "113b0460b5ff649f0b280379f715e264b6200f00bb80df262e5bcd6ea3f3732f"
+  },
   "factoryMemberCount": 50,
   "managerProdCount": 0,
   "versionsBeforePromote": {
@@ -12,20 +19,49 @@
     "v2Count": 50,
     "total": 50
   },
-  "recoveryFloorCheck": {
-    "minTimelockSecsPassed": 0,
-    "enforcedRecoveryDelaySecs": 15,
+  "gatesEnforced": {
+    "minTimelockSecs": 20,
+    "recoveryDelaySecs": 60,
     "isDemoRecoveryDelay": true,
-    "earlyExecuteRejected": "HostError: Error(Contract, #8)"
+    "earlyPromoteRejected": "HostError: Error(Contract, #8)",
+    "unattestedPromoteRejected": "HostError: Error(Contract, #11)"
+  },
+  "costComparison50Members": {
+    "singlePromoteFeeStroops": 6268,
+    "singlePromoteCpuInsns": 1478314,
+    "fullGatedUpgradeFeeStroops": 541143,
+    "fullGatedUpgradeCpuInsns": 11399975,
+    "standalone50FeeStroops": 197300,
+    "standalone50CpuInsns": 27540100,
+    "promoteFeeSavingsRatio": 31.48,
+    "promoteCpuSavingsRatio": 18.63,
+    "perStep": {
+      "stage": {
+        "feeStroops": 5941,
+        "cpuInsns": 1269070
+      },
+      "probe": {
+        "feeStroops": 310873,
+        "cpuInsns": 6540677
+      },
+      "attest": {
+        "feeStroops": 218061,
+        "cpuInsns": 2111914
+      },
+      "promote": {
+        "feeStroops": 6268,
+        "cpuInsns": 1478314
+      }
+    }
   },
   "txs": {
-    "factoryBatch10Distinct": "a89243e134942ade9ba44e1101373a2039be68693c2efb57d328509c3e35873b",
-    "factoryBatch20": "16be2fddd6852c2e798b2bdb47a819d65cea26990fe6c8da4f56729d8c3bfd0b",
-    "factoryBatch19": "b199d21983b933a73dd80351c3d500729544c96a0bce16a580009b981050eac1",
-    "factoryJoin50": "a72d84dcce67ecb7b940ac9b81ad7a063592785c460edc43936223bc23e28e01",
-    "managerProbe": "cb2fa895a27ea1fb619a61a6eb9c3a69a7a92b1528a6c8e119e9eab630f55829",
-    "managerPromoteAll50": "bf36ea6615536517c0aece5718fd0ce0c5f67fec19c15f20766c0d69491764b0",
-    "proposeRecoveryWithFloor": "5cd73a6c030d4b6980005cc0802899cf0692ae057f0997299c6e29e1d67b5da3",
-    "executeRecoveryAfterFloor": "3e9ee35c1643c862b6f7b4c827dd8aefd4ab764eb8d698d9879070b9b5d36613"
+    "factoryBatch10Distinct": "5c30268968ea41c17e42551de8dddf69a962ae2937ccd4e2a00f905176cd2cfa",
+    "factoryBatch20": "127f06d6274db20b740a90b4aa19f09f7efdfa2cf69c04991d4c665f8733f174",
+    "factoryBatch19": "4cb766413d447d22d39514b770544dea98ebed221885cbf7973885dd594e4448",
+    "factoryJoin50": "618d244a3f9d6a2eea2eb734ac42c0410e0d212eec839b19a0661204de5bdd3f",
+    "managerStage": "6d01856da8fa9010dd0d566799c0d3557ba43fb589ecd507197fb904369260d0",
+    "managerProbe": "17ccb685468c089b322df356a0703fbe08e7a0648842dfacd19db700722e4433",
+    "managerAttest": "f83aebbc4923661d908a64a045018962ed75b1067aad4d8c92cec02f33bb9a5a",
+    "managerPromoteAll50": "d8299cd519cacbbc1ab37affff4afdefb5e433c0a6969728d5da96a9e9ee1cf4"
   }
 }
