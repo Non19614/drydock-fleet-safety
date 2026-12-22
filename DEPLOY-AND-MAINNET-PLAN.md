@@ -1,6 +1,6 @@
-# Deploy Steps (Vercel + Render) & Mainnet Plan (Drydock)
+# Deploy Steps (Vercel + Render) & Mainnet Roadmap (Drydock)
 
-> **Status:** Plan & runbook only — **not deployed to Mainnet and zero Mainnet XLM spent.**
+> **Status:** **Stellar Testnet only. Mainnet is NOT deployed.** Mainnet support is a post-hackathon roadmap item only; no Mainnet funds or spending are planned in this submission.
 
 ---
 
@@ -36,9 +36,11 @@
 
 ---
 
-## 3. Mainnet Deployment Plan (Plan Only — Zero Mainnet Spend)
+## 3. Mainnet Roadmap (Not Deployed — Testnet Only)
 
-### Prerequisites Before Any Mainnet Deployment
+Drydock is deployed **exclusively on Stellar Testnet** for this submission. Mainnet deployment is a future roadmap item and is **not** executed or funded here.
+
+### Roadmap Prerequisites Before Any Future Mainnet Deployment
 1. Independent human smart-contract security audit of `fleet-manager`, `fleet-factory`, `account-fleet-manager`, and vault contracts.
 2. Production parameters enforced in `__constructor`:
    - `min_timelock_secs >= 86_400` (24–48 hours; **never** demo 20s).
@@ -48,21 +50,8 @@
    - `require_attestation = true` pinned to `sha256("github:<org>/<repo>")` with redundant off-chain SEP-55 verifiers.
    - `vault-v1` compiled **without** legacy `upgrade()` (pure CAP-0085 `ExternalRef`).
 
-### Contracts to Deploy on Mainnet
-1. Upload `vault_v1.wasm` (~3.5 KiB), `fleet_manager.wasm` (~100 KiB), `fleet_factory.wasm` (~4 KiB).
-2. Deploy `FleetSafetyManager` with production parameters above.
-3. Call `bootstrap_canary` with pre-funded `canary_seed` (`1–10 XLM` or `1 USDC`) to keep first-upgrade cold probe fees low.
-4. Deploy `FleetConsentFactory(manager_id, asset_sac)` pointing to `manager`'s `ExternalRef("prod")`.
-5. Run 24/7 redundant watchers (`scripts/keeper.cjs` + `scripts/auth-bypass-keeper.cjs`) alerting on any `PendingPromotion`, `PendingRollback`, or `PendingGuardianRecovery`.
-
-### Simulated Mainnet XLM Cost Estimate (From Measured Testnet Resource Fees)
-*(1 XLM = 10,000,000 stroops; actual Mainnet fees vary with ledger congestion and surge pricing.)*
-
-| Action | Measured Testnet Fee (stroops) | Estimated XLM | Frequency |
-|---|---:|---:|---|
-| Upload `vault_v1` + `fleet_manager` + `fleet_factory` + deploy contracts | ~3,500,000 | ~0.35 XLM | One-time |
-| `bootstrap_canary` (pre-funded warm SAC) | 1,391,438 | ~0.14 XLM | One-time |
-| Factory onboarding: 50 members across batches (`10 + 20 + 19 + 1`) | ~19,000,000 | ~1.90 XLM | One-time per 50 members |
-| Guarded upgrade (`stage + partial-withdraw probe + attest + promote`, warm) | ~185,000 | ~0.019 XLM | Per fleet upgrade |
-| Emergency 3-of-5 ML-DSA-44 `guardian_veto` or `guardian_rollback` | ~32,000 | ~0.0032 XLM | Per incident |
-| **Total initial 50-member fleet setup + 1st upgrade** | **~24,200,000** | **~2.42 XLM** | **(+ base account reserves)** |
+### Roadmap Components (Future Mainnet Scope Only)
+1. Upload CI-attested `vault_v1.wasm`, `fleet_manager.wasm`, and `fleet_factory.wasm`.
+2. Deploy `FleetSafetyManager` with production parameters above and call `bootstrap_canary`.
+3. Deploy `FleetConsentFactory(manager_id, asset_sac)` pointing to `manager`'s `ExternalRef("prod")`.
+4. Run 24/7 redundant watchers (`scripts/keeper.cjs` + `scripts/auth-bypass-keeper.cjs`) alerting on any `PendingPromotion`, `PendingRollback`, or `PendingGuardianRecovery`.

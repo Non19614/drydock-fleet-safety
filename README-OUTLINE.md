@@ -4,7 +4,7 @@
 
 1. **Plain Problem (One Paragraph, Sourced Incidents — `PROBLEM.md`):**
    - Nomad (\$190M, Aug 2022), Munchables (\$62M, Mar 2024), UPCX (\$70M, Apr 2025), Wasabi (\$5.9M, Apr 2026), 37-attack upgrade study.
-   - Stellar status: **preventive control** for CAP-0085 fleets (no public malicious Soroban upgrade exploit as of Dec 2026). Public Mainnet fleet census (`scripts/build-a-census.cjs`, `12,000` events on `rpc.lightsail.network`) found `67` active contract IDs (`55` SAC + `12` custom WASM across `11` hashes; `1` multi-instance upgradeable SEP-41 token with `2` active instances) — active custom-WASM fleets are currently small, and dormant fleets are a disclosed blind spot.
+   - Stellar status: **preventive control** for CAP-0085 fleets (no public malicious Soroban upgrade exploit as of Dec 2026). Full-history Stellar Mainnet census via BigQuery Hubble (`scripts/hubble-census.sql`, `hubble-census-raw.json`, `997 MB` scanned) found **`180,189` live contracts** (`175,936` custom WASM instances across `4,788` distinct WASM hashes); the **top 50 WASM hashes account for `165,180` instances (`93.9%`)**, with **`29` fleets `>= 100` instances** (largest: `140,526` instances on `07097f83dae3…`). Active-event RPC sampling (`12,000–15,000` events) saw `67–166` active IDs and missed quiescent fleets.
 2. **Try It Now (Node only, no wallet, `< 2 min`):**
    - `cd fleet-safety && npm ci && npm test` (**4.75s**, verifies 17 live Testnet txs)
    - `cd fleet-safety && npm test -- --fresh` (**80.29s**, deploys fresh Naive vs Multi-Actor managers on Testnet with Friendbot)
@@ -23,7 +23,7 @@
      - `15` Frozen Holdout (`H01–H15`, run once, `0` rules tuned after visible): **`12/15` (`80.0%`)** intended (`5` canary + `1` neg-auth `H10` + `6` measured WASM static diff); `3/15` misses (`H02`, `H07`, `H12`) backed by timelock + exit + 3-of-5 ML-DSA-44 guardian veto.
      - Address-targeted (`T10`, `A3`) & backdoor-key (`A1`, `A2`, `H13–H15`) classes: `A1`/`A2` stopped by `prove_auth_bypass`; `H13–H15` stopped by static diff; `T10`/`A3` stopped only by SEP-55 + guardian veto + timelocked exit.
    - **Mutation Testing (`cargo-mutants`, all 6 contract crates, property tests skipped):** **`295` tested — `255` caught, `11` missed (all equivalent/unreachable), `29` unviable (`95.9%` viable kill rate; `fleet-factory` `0` missed, `account-fleet-manager` `1` unreachable, `vault-v1`/`vault-v2-good`/`account-fleet` `1` equivalent each, `fleet-manager` `7` equivalent/unreachable)**.
-   - **Deploy & Mainnet Plan (`DEPLOY-AND-MAINNET-PLAN.md`):** Exact Vercel + Render runbook and simulated Mainnet cost (~`2.42 XLM` for 50-member fleet setup + 1st upgrade; plan only, zero Mainnet spend).
+   - **Deployment Scope (`DEPLOY-AND-MAINNET-PLAN.md`):** **Stellar Testnet only — Mainnet is not deployed** (Mainnet is roadmap only; Vercel static front + Render Testnet probe API runbooks documented).
    - **Combined Trojan Corpus:** **61 labelled synthetic trojans** across 4 suites (`16` controlled `T1–T16`, `15` M4 blind `B01–B15`, `15` S6 blind `S6_01–S6_15`, `15` frozen holdout `H01–H15`) + `3` smart-account trojans (`A1–A3`).
    - **Fee Crossover:** CAP-85 loses at `N = 5` (`179,771` warm vs `19,730` standalone), crosses over at `N = 46` warm / `N = 80` pre-funded cold, and projects `22×` savings at `N = 1,000`.
 5. **Honest Limits (`LIMITS.md`):** Late-trigger (`H02`), mod-10 (`H07`), probabilistic (`H12`), off-chain SEP-55 verifier trust assumption, 3-of-5 guardian liveness risk, Testnet-only unaudited status.
