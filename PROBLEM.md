@@ -21,3 +21,11 @@ To test how large existing Soroban contract fleets are today, we scanned **12,00
 - **Grouped by pattern:** `SEP-41 Token` (`1` WASM hash, `2` instances — upgradeable token `f1107839…364f` exporting `upgrade`, `pause`, `unpause`), `AMM / Liquidity Pool` (`3` hashes, `3` instances), `Oracle / Price Feed` (`1` hash, `1` instance), `Other / Custom` (`6` hashes, `6` instances).
 - **Honest assessment:** Active multi-instance custom-WASM fleets on Stellar Mainnet are **currently small** (`1` multi-instance WASM hash with `2` active instances in this window; largest observed fleet = `2`). Most active volume flows through native/SAC assets, and CAP-0085 (`ExternalRef`) only just arrived in Protocol 28/30.
 - **Blind spots:** Active-event sampling misses dormant fleets with zero events in the 12,000-event window; public Stellar Expert's contract-index API returned HTTP 402 (paid), so full ledger-history enumeration requires a captive-core or BigQuery archive.
+
+### Census v2 — Upgradeable Contracts & Controller Breakdown (`scripts/census-v2.cjs`, `stellar-census-v2.json`)
+- Scanned **15,000 recent Mainnet contract events** via `https://rpc.lightsail.network` (`166` distinct active contract IDs: `163` SAC / non-custom-WASM, `3` custom WASM contracts resolved).
+- **Upgrade-style functions found:** **`2`** of `3` resolved custom WASM contracts exposed upgrade-style functions (`upgrade` / `l.6` `update_current_contract_wasm`).
+- **Grouped by controller:** `single_key`: `0`, `multisig`: `0`, `contract_or_timelock`: `0`, `unknown_or_opaque`: `2` (their admin key was not stored under a plain `admin`/`owner` key in instance storage).
+- **BigQuery Hubble (`crypto-stellar.crypto_stellar`) feasibility (metadata check only — NOT queried/spent):**
+  - Dataset **does** contain contract & WASM data across 4 tables: `contract_code`, `contract_code_current`, `contract_data`, and `contract_data_current`.
+  - **Expected query cost:** BigQuery free tier covers `1 TB/month` (**\$0**); on-demand beyond 1 TB is `\$6.25/TB`. A column-pruned `GROUP BY` on `contract_data_current` (filtering `ledger_key_contract_instance`) + `contract_code_current` scans an estimated `1–5 GB` (`~\$0.01–\$0.03` on-demand). Not executed pending explicit confirmation.
