@@ -14,7 +14,7 @@ jobs:
   contracts-and-sep55:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32v1-none
@@ -28,7 +28,7 @@ jobs:
           STELLAR_CLI_VERSION: "30.1.0"
         run: cargo build --target wasm32v1-none --release
       - name: Setup Node & install deps for deployed-equals-built check
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
@@ -36,7 +36,7 @@ jobs:
         run: node scripts/check-deployed-equals-built.cjs
       - name: Generate SEP-55 GitHub Build Provenance Attestation
         if: github.ref == 'refs/heads/main' && github.event.repository.private == false
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             target/wasm32v1-none/release/fleet_manager.wasm
@@ -47,7 +47,7 @@ jobs:
             target/wasm32v1-none/release/account_fleet_manager.wasm
       - name: Upload CI-built WASMs for external gh attestation verify
         if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-built-wasms
           path: |
@@ -61,8 +61,8 @@ jobs:
   node-sdk-and-verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci

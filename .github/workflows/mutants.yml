@@ -7,7 +7,7 @@ jobs:
   cargo-mutants:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-mutants
         run: cargo install cargo-mutants --locked
@@ -20,7 +20,7 @@ jobs:
             --timeout 60 -j 4 \
             -- -- --skip prop_ --skip s3_timelock --skip synthetic_16_trojan --skip blind_15_trojan --skip build_a_item7_fresh_holdout || true
       - name: Upload mutants.out artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cargo-mutants-report
           path: mutants.out/

@@ -13,8 +13,8 @@ jobs:
   keep:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm ci
@@ -22,3 +22,4 @@ jobs:
         env:
           ACCOUNT_FLEET_MANAGERS: ${{ github.event.inputs.managers || vars.ACCOUNT_FLEET_MANAGERS || '' }}
         run: node scripts/auth-bypass-keeper.cjs
+
