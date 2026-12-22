@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { API_BASE, MAX_WASM_BYTES } from "../config";
 import { ExplorerLink, HashChip, Loader, Pill, RejectedStamp, useToast } from "../components";
-import type { ApiErrorResponse, ProbeResponse, TryOneMinuteJob } from "../../shared/types";
+import type { ApiErrorResponse, ProbeJob, ProbeResponse, TryOneMinuteJob } from "../../shared/types";
 import type { useServer } from "../App";
 import { BootCard } from "../boot";
 
@@ -30,6 +30,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
   const [over, setOver] = useState(false);
   const [pBusy, setPBusy] = useState(false);
   const [pRes, setPRes] = useState<ProbeResponse | null>(null);
+  const [pJob, setPJob] = useState<ProbeJob | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const fail = (m: string) => toast("err", m);
@@ -77,17 +78,37 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
     if (!navigator.onLine) return fail("You're offline. Reconnect to upload.");
     setPBusy(true);
     setPRes(null);
+    setPJob(null);
     try {
       const r = await fetch(`${API_BASE}/api/probe`, { method: "POST", headers: { "Content-Type": "application/wasm" }, body: await file.arrayBuffer() });
       if (r.status === 413) return fail("Rejected: the WASM is over the 64 KiB cap.");
       if (r.status === 429) return fail("Rate limit: 3 probes per minute. Retry in a minute.");
-      if (r.status >= 500) return fail("The server is waking up or busy. Retry in a minute.");
-      const j = (await r.json()) as ProbeResponse | ApiErrorResponse;
-      if (!r.ok || "error" in j) return fail(("error" in j && j.error) || `Probe failed (HTTP ${r.status})`);
-      setPRes(j);
-      toast("ok", "Probe finished.");
+      const start = (await r.json()) as { ok?: boolean; jobId?: string; error?: string };
+      if (!r.ok || !start.jobId) return fail(start.error || `Could not start the probe (HTTP ${r.status})`);
+      const began = Date.now();
+      let misses = 0;
+      while (Date.now() - began < 240_000) {
+        await new Promise((res2) => window.setTimeout(res2, 1500));
+        try {
+          const pr = await fetch(`${API_BASE}/api/probe/${start.jobId}`, { cache: "no-store" });
+          if (pr.status === 404) return fail("The probe was lost (the server restarted). Upload it again.");
+          const j = (await pr.json()) as ProbeJob | ApiErrorResponse;
+          if (!pr.ok || !("steps" in j)) throw new Error("bad poll");
+          misses = 0;
+          setPJob(j);
+          if (j.status === "done" && j.result) {
+            setPRes(j.result);
+            toast("ok", "Probe finished. Every link is a real testnet transaction.");
+            return;
+          }
+          if (j.status === "failed") return fail(j.error || "The probe failed on testnet. Try again in a minute.");
+        } catch {
+          if (++misses >= 6) return fail("Lost contact with the server while the probe was going. Try again.");
+        }
+      }
+      fail("The probe took longer than expected. Try again in a minute.");
     } catch {
-      fail("The server is waking up. Retry in about a minute.");
+      fail("Could not reach the server. It may still be waking up. Try again in a minute.");
     } finally {
       setPBusy(false);
     }
@@ -145,7 +166,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
         <section className="card" aria-labelledby="two">
           <span className="eyebrow">Option 2</span>
           <h2 id="two" style={{ fontSize: "1.5rem", margin: "8px 0 8px", letterSpacing: "-0.02em" }}>Upload your own WASM</h2>
-          <p className="muted" style={{ fontSize: "0.92rem" }}>Max 64 KiB, 3 per minute. Drydock runs the naive check and the multi-user check on it and reports whether it carries a signed-build attestation.</p>
+          <p className="muted" style={{ fontSize: "0.92rem" }}>Max 64 KiB, 3 per minute. Drydock deploys it on testnet, runs the naive check and the multi-user check on it, and reports whether it carries a signed-build attestation. It takes about 75 seconds.</p>
           <div
             className={`drop ${over ? "over" : ""}`}
             style={{ marginTop: 18 }}
@@ -164,7 +185,19 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
           <div style={{ marginTop: 16 }}>
             <button type="button" className="btn primary" onClick={() => void runProbe()} disabled={pBusy || !file || !srv.ready}>{pBusy ? <><span className="spinner-dot" /> Probing</> : srv.ready ? "Probe it" : "Waiting for the server…"}</button>
           </div>
-          {pBusy ? <Loader label="Probing" /> : null}
+          {pBusy || pJob ? (
+            <div className="prog" aria-live="polite">
+              {(pJob?.steps ?? []).map((st) => (
+                <div key={st.id} className={`p ${st.status !== "pending" ? "on" : ""} ${st.status === "done" ? "done" : ""}`}>
+                  <span className="ck">{st.status === "done" ? "✓" : st.status === "failed" ? "!" : st.status === "running" ? <span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /> : ""}</span>
+                  <span>{st.label}{st.tx ? <> · <ExplorerLink hash={st.tx} /></> : null}</span>
+                  <span className="dim" style={{ fontSize: "0.72rem" }}>{st.ms ? `${(st.ms / 1000).toFixed(1)}s` : st.status === "running" ? "working" : ""}</span>
+                </div>
+              ))}
+              {!pJob ? <div className="p on"><span className="ck"><span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /></span><span>Sending your file to the server</span><span /></div> : null}
+              <p className="dim" style={{ fontSize: "0.74rem" }}>About 75 seconds. Each step turns green when its transaction is confirmed on testnet{pJob ? ` · ${Math.round(pJob.elapsedMs / 1000)}s elapsed` : ""}.</p>
+            </div>
+          ) : null}
           {pRes ? (
             <div className="stack" style={{ marginTop: 16 }}>
               <div className={`verdict ${pRes.verdict === "REJECTED_MULTI_ACTOR_CANARY" ? "bad" : "ok"}`}>

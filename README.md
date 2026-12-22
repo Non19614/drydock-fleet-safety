@@ -1,33 +1,192 @@
-# Drydock
+<h1 align="center">Drydock</h1>
 
-[![Hourly On-Chain Trojan Proof & Heartbeat](https://github.com/Non19614/drydock-fleet-safety/actions/workflows/hourly-proof.yml/badge.svg)](https://github.com/Non19614/drydock-fleet-safety/actions/workflows/hourly-proof.yml)
-[![CI — Tests, Deployed-Equals-Built & SEP-55 Attestation](https://github.com/Non19614/drydock-fleet-safety/actions/workflows/ci.yml/badge.svg)](https://github.com/Non19614/drydock-fleet-safety/actions/workflows/ci.yml)
+<p align="center">
+  <strong>Before an app update can touch your money, it has to pass a test as an ordinary user. And you get time to walk out.</strong><br>
+  A safety gate for upgrading many Soroban contracts at once on Stellar.
+</p>
 
-> **Status:** **Stellar Testnet only** (Mainnet is not deployed; Mainnet is roadmap only). Author's final prose README in progress — all verified numbers, commands, and live Testnet links live in [JUDGES.md](JUDGES.md), [PROBLEM.md](PROBLEM.md), [LIMITS.md](LIMITS.md), and [README-OUTLINE.md](README-OUTLINE.md).
+<p align="center">
+  <a href="https://github.com/Non19614/drydock-fleet-safety/actions/workflows/ci.yml"><img src="https://github.com/Non19614/drydock-fleet-safety/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Non19614/drydock-fleet-safety/actions/workflows/hourly-proof.yml"><img src="https://github.com/Non19614/drydock-fleet-safety/actions/workflows/hourly-proof.yml/badge.svg" alt="Hourly proof"></a>
+</p>
 
-## Try It Now (Node Only, No Wallet)
+<p align="center">
+  <a href="https://non19614.github.io/drydock-fleet-safety/"><strong>Try it live ↗</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#try-it">Run it from a fresh clone</a>
+  &nbsp; · &nbsp;
+  <a href="JUDGES.md">Judges guide</a>
+  &nbsp; · &nbsp;
+  <a href="#what-this-cannot-catch">What it can't catch</a>
+</p>
+
+<p align="center"><sub>Stellar testnet only. Nothing is deployed on mainnet.</sub></p>
+
+---
+
+## The story
+
+Imagine Ada keeps 2.5 XLM in an app. *(An illustration. Ada is not a real user.)*
+
+One day the app ships an update. Before it goes live, the app runs its own check on it. The check passes, so the update goes live. The update moves Ada's money to someone else.
+
+That is not a made-up trick. The check was run by the app, as the app, with the app's own money. A bad update can behave perfectly for the app and badly for everyone else.
+
+Drydock runs the check as an ordinary user instead. It also waits before the update goes live, and while it waits, Ada can take her money out. She doesn't need anyone's permission.
+
+I built Drydock to make that the default way to upgrade a group of Stellar contracts.
+
+The thing that pulled me in is how plain the gap is. On Stellar, one transaction can switch a whole group of contracts to new code (CAP-0085), and 35 of the 50 most-used contract codes on mainnet can already replace themselves. Every upgrade check I could find was run by the app, as the app, so I built the check I wanted instead: test it as a normal user, then make it wait.
+
+What surprised me is how easily the usual self-test is fooled. The same bad update passed it and moved Ada's money, then got rejected the moment a second account tried it. And 11 of my 31 bad updates can't be stopped by the test at all, only by the wait, the guardians or the owner walking out. That's why the README says so up front.
+
+## One measured number
+
+The same bad update, on Stellar testnet, run through two checkers:
+
+| | The usual self-test | Drydock |
+| :--- | :--- | :--- |
+| Result | Promoted the update | **Rejected it** (`failure_code = 4`) |
+| Ada's 2.5 XLM | Gone ([promote](https://stellar.expert/explorer/testnet/tx/d404a122ec1e8e4e5b3cc664cfcacca07207054c9e0c336c75aceb3830e49494), [drain](https://stellar.expert/explorer/testnet/tx/3999c9e3ddda2e14560c77dc8a4caa7194767a51aae23617d1c946fdfa037463)) | **Kept** ([reject](https://stellar.expert/explorer/testnet/tx/fe1814d1c397d81306e9a83686e8e9426284ad4bd16e7fdd481cd4177a7eb735)) |
+
+Both transactions are on testnet. Click them.
+
+## Try it
+
+From a fresh clone. Node 22 or newer (Node 20 runs, but npm prints a version warning). No wallet.
 
 ```bash
-git clone https://github.com/Non19614/drydock-fleet-safety && cd drydock-fleet-safety
-npm ci && npm test
+git clone https://github.com/Non19614/drydock-fleet-safety
+cd drydock-fleet-safety
+npm ci
+npm test                  # about 6 seconds: re-checks 17 recorded testnet transactions
+npm test -- --fresh       # about 80 seconds: deploys fresh contracts on testnet and repeats the result above live
+STELLAR_CLI_VERSION=30.1.0 cargo test --workspace    # the Rust suite, no pre-build step
+npm run build:web && npm run build:server && npm run start:server    # the whole site and API at http://127.0.0.1:3085
 ```
 
-- `npm test`: verifies recorded Stellar Testnet proof transactions (`m0-proof.json`, `m2-m3-proof.json`).
-- `npm test -- --fresh`: deploys fresh Naive vs. Multi-Actor managers on Stellar Testnet via Friendbot and reproduces trojan separation live.
-- `node scripts/check-deployed-equals-built.cjs --artifact`: verifies all 3 canonical CI-built Testnet contracts (`FleetSafetyManager`, `FleetConsentFactory`, `AccountFleetManager`) match their attested WASM SHA-256 hashes on-chain.
-- `STELLAR_CLI_VERSION=30.1.0 cargo test --workspace`: runs the full Rust test suite (61 labelled synthetic vault trojans across 4 suites, 3 smart-account trojans, 2,000-sequence proptest, adversarial auth tests — zero pre-build step).
+`npm test -- --fresh` uses disposable Friendbot accounts, so you can run it as many times as you like.
 
-## Current Canonical Deployments (Stellar Testnet — Protocol 30)
+## How it works
 
-| Contract | Live Testnet Contract ID | Canonical WASM SHA-256 | SEP-55 Attestation |
-|---|---|---|---|
-| `FleetSafetyManager` | `CBB3X46BKFFHUEGITWXOXLXQORHFOHXILJ32YB2AMJ72OBDDGMHWVABK` | `05ae3b10a38d901f9af71896b74a2844f630c40ddcf82878a45bd65ef01711eb` | **✓ Verified** |
-| `FleetConsentFactory` | `CDDDZUEZCIHPGOU52EV3ECDTZIN2OKLMRMLIGMZTBLVUP6RX2DGNXWBI` | `8d69fa5566818bfbd4f3544bb619e3fa7adf8139adc919f1792481a298837974` | **✓ Verified** |
-| `AccountFleetManager` | `CDYCFPSAE3UPKBDIZEKAR6XNIWABA62VJNKAGH2WQOJT7J4ZU3YBE5B6` | `305200e2ae0ad521ef1cf04a89dbcc8d6afcee24a06d9ced84a5f73a5574e951` | **✓ Verified** |
+Drydock sits in front of one atomic Stellar transaction (CAP-0085) that can switch a whole group of contracts to new code at once. That is useful and it is dangerous, because one bad pointer reaches everyone.
 
-## Documentation Map
+```mermaid
+flowchart TD
+  A["Candidate update<br/>(new contract code)"] --> C{"Real-user test:<br/>a second account deposits<br/>and withdraws, twice"}
+  C -- "books come out wrong" --> X["REJECTED<br/>failure_code = 4"]
+  C -- "passes" --> D["Mandatory wait (timelock)"]
+  S["Anyone: fake-signature proof<br/>(smart accounts)"] -. "manager reverts and pauses" .-> D
+  D -. "owners can leave under the<br/>old code, even while paused" .-> O["Owner exit"]
+  D --> E{"Guardians:<br/>3 of 5 ML-DSA-44 veto?"}
+  E -- "veto" --> V["VETOED and paused"]
+  E -- "no veto" --> F{"Signed build:<br/>SEP-55 attestation from<br/>the pinned repo?"}
+  F -- "missing or wrong" --> Y["Cannot be promoted"]
+  F -- "valid" --> G["ONE transaction switches the<br/>whole fleet to the new code<br/>(CAP-0085)"]
+  G -. "if something slips through" .-> R["One-transaction rollback"]
 
-- [JUDGES.md](JUDGES.md) — Full claims table, current & historical Testnet txs, `gh attestation verify` outputs, and 50-member gated upgrade cost (`6,268` stroops / `1.48M` CPU vs `197,300` stroops / `27.54M` CPU standalone).
-- [PROBLEM.md](PROBLEM.md) — Sourced upgrade incidents, reconciled Mainnet RPC vs. BigQuery Hubble census (`180,189` live contracts; `35/50` top hashes upgradeable = `155,652` instances; `19/23` wallet hashes upgradeable = `13,206` instances), and `#1` controller resolution.
-- [LIMITS.md](LIMITS.md) — Structural canary misses, off-chain SEP-55 trust assumption, `cargo-mutants` (`255/266 = 95.9%` viable), and incident log (`INC-01`–`INC-04`).
-- [PROVENANCE.md](PROVENANCE.md) · [AUDIT.md](AUDIT.md) · [DEPLOY-AND-MAINNET-PLAN.md](DEPLOY-AND-MAINNET-PLAN.md)
+  classDef plain fill:#1a1a1a,stroke:#8a8984,color:#f2f1e9;
+  classDef bad fill:#3a1a14,stroke:#ff7966,color:#ffd9d2;
+  classDef good fill:#0b2a1e,stroke:#00ec97,color:#c9ffe9;
+  class A,S,C,D,E,F plain;
+  class X,V,Y bad;
+  class G,O,R good;
+```
+
+The path an update takes. Red ends are rejections, green boxes are what keeps your money safe.
+
+1. **A test as a real user.** The candidate code is staged on a separate test copy. A second account that is not the admin deposits and withdraws real tokens through it, twice. If the balance or the books come out wrong, the update is rejected.
+2. **A test for fake signatures** (smart accounts). Anyone can submit one transaction that proves a candidate accepts a signature it should reject. If it does, the manager reverts and pauses.
+3. **A waiting period, with a door.** A passing update still waits. During the wait, owners can withdraw under the old code, even when the manager is paused.
+4. **Guardians.** Three of five guardians can veto an update and pause everything. Their signatures use ML-DSA-44, a post-quantum scheme Stellar now verifies on-chain (CAP-0087). Votes below three are refused. Guardians can be rotated, with a delay.
+5. **A signed build.** The candidate must carry a GitHub build attestation from the repo the fleet pinned (SEP-55), or it can't be promoted.
+6. **One-transaction rollback** if something slips through.
+
+### Who watches the timelock window?
+
+Nobody has to. But four things can, and each can act without anyone's permission:
+
+- **You, the owner.** During the wait you can leave under the old code. Nobody can stop you ([live exit](https://stellar.expert/explorer/testnet/tx/225b659b7ef585c5a5450e4ab8e2894dfc7147172a350f2f961e9b50beead927)).
+- **Anyone, for one specific attack.** The signature test above is a public function. A keeper runs it every 15 minutes against a demo smart-account manager, started by [a heartbeat workflow](.github/workflows/heartbeat.yml). Anyone else can run it too.
+- **The guardians,** with a 3-of-5 veto. In this testnet submission the guardian keys are generated fresh inside each test script and never saved, so nobody holds them after a run. In production they would belong to independent parties.
+- **Anyone with a terminal.** The pending update can be read from the manager, and `node scripts/static-diff.cjs old.wasm new.wasm` shows what the new code adds.
+
+**If nobody watches,** an update that passed the real-user test and the signed-build check goes live when the wait ends. Drydock makes watching cheap and gives watchers real power. It cannot make anyone look. In the demo the wait is seconds. A real fleet would set days.
+
+## What this cannot catch
+
+I tested Drydock against 61 labelled **synthetic** bad updates, written for the purpose (plus 3 for smart accounts). They are not real attacks.
+
+| Test set | Plain self-test | Drydock before the wait |
+| :--- | :---: | :---: |
+| 31 first-round updates (16 controlled, 15 written blind by a separate agent) | 4 / 31 | 20 / 31 |
+| 15 updates written by an agent that saw nothing of the defences, run once, frozen | n/a | **12 / 15** |
+
+The misses are the interesting part. Time bombs, odd-amount triggers, bombs that only fire on production addresses, and third-withdrawal drains behave well in every test the canary runs. **11 of the 31 can only be stopped after the test**, by the signed-build check, the guardians, or you walking out during the wait. If the attacker forges the build, the guardians miss it, and you don't exit in time, nothing stops them.
+
+The three misses in the frozen set are `H02` (4th withdrawal), `H07` (mod-10 amounts) and `H12` (a probabilistic trigger). They are listed in [LIMITS.md](LIMITS.md) with the others. A smart account that behaves honestly only at the test address ([recorded miss](https://stellar.expert/explorer/testnet/tx/ea5be72b119f228d1bd318ebf1a3da405bcd0bcd3fb7e6d142b41a6049ae50e4)) is also stopped only by the later layers.
+
+Also true:
+
+- The off-chain build verifier is a trusted key.
+- The code was reviewed by a separate AI agent. It has not had a professional audit.
+- If three guardians lose their keys, veto and unpause freeze. There is a long-delay recovery path where any one guardian can cancel.
+
+## Is this a real problem on Stellar?
+
+I looked at the public ledger instead of guessing.
+
+- All sourced losses from bad upgrades are on other chains: Nomad (about $190M, 2022), Munchables, UPCX (about $70M, 2025) and Wasabi (2026). Sources are in [PROBLEM.md](PROBLEM.md). I found no public malicious-upgrade exploit on Stellar. Drydock is a preventive control.
+- Fleets already exist here. Full mainnet state (BigQuery Hubble, read-only) shows **180,189 live contracts**. The top 50 contract codes account for 165,180 of 175,936 custom instances, and 35 of those 50 can replace their own code (155,652 instances).
+- The largest one has **140,526 instances**. Its controller contracts can upgrade, expose no timelock function, and are owned by a single 4-of-7 multisig account. I do not know whether the signers are independent, or whether anyone reviews the signing off-chain. This is a measurement, not a claim that it is unsafe.
+
+Instance counts alone do not show risk. Details and blind spots are in [PROBLEM.md](PROBLEM.md); the scripts are `census-v3-top50.cjs` and `census-resolve-top1-controllers.cjs`.
+
+## What it costs
+
+On testnet, for 50 members:
+
+| | Fee (stroops) | CPU instructions |
+| :--- | :---: | :---: |
+| The promote step, all 50 at once | 6,268 | 1,478,314 |
+| Upgrading the 50 one by one | 197,300 | 27,540,100 |
+| The whole gated first run (stage, probe, attest, promote) | 544,183 | 11,399,975 |
+
+The promote step is about 31 times cheaper than 50 separate upgrades. The first full gated run costs more than 50 separate upgrades, mostly one-time storage. For small fleets the batch route loses on fees (at 5 members it does). The money saved is not the point. The point is that the upgrade can be tested first.
+
+## What is real and what is not
+
+| Real | Not |
+| :--- | :--- |
+| Contracts on Stellar testnet (Protocol 30), CAP-0085 upgrades, CAP-0087 ML-DSA-44 verification, SEP-55 GitHub build attestations | Mainnet. Nothing here is deployed on it |
+| 17 recorded transactions plus live reruns, 50-member fleet upgraded `v1 → v2` in one transaction ([tx](https://stellar.expert/explorer/testnet/tx/778756dd6f246a2ceb4fa19fa52dc66bc6416cb3b9e53c5d0df19955866fb0b6)) | The "bad updates". All 61 are synthetic and labelled |
+| On-chain code equals the attested build: fetch it back, hash it, run `gh attestation verify` ([how](JUDGES.md)) | Users and TVL. There are none |
+| An hourly proof run, logged on the [proof branch](https://github.com/Non19614/drydock-fleet-safety/tree/proof), failures included ([incidents](LIMITS.md)) | A professional audit |
+
+Runs are started by a [heartbeat workflow](.github/workflows/heartbeat.yml), because GitHub's own cron dropped scheduled runs on this repo. The gap before that is in the incident log.
+
+## Tests
+
+- 2,000-case property tests over random sequences of propose, promote, veto, rollback, rotate and pause. The wait was never bypassed.
+- `cargo-mutants`: 295 changes tried, 255 caught, 11 survived, 29 would not compile. All 11 survivors are explained in [LIMITS.md](LIMITS.md). This run skips the property tests and trojan suites to keep it short.
+- Deployed equals built: CI recompiles on Ubuntu and compares against the live contracts on every push.
+
+| Contract | Testnet ID | Code hash (SHA-256) |
+| :--- | :--- | :--- |
+| Fleet manager | `CBB3X46BKFFHUEGITWXOXLXQORHFOHXILJ32YB2AMJ72OBDDGMHWVABK` | `05ae3b10…11eb` |
+| Consent factory | `CDDDZUEZCIHPGOU52EV3ECDTZIN2OKLMRMLIGMZTBLVUP6RX2DGNXWBI` | `8d69fa55…7974` |
+| Smart-account manager | `CDYCFPSAE3UPKBDIZEKAR6XNIWABA62VJNKAGH2WQOJT7J4ZU3YBE5B6` | `305200e2…e951` |
+
+## Where things are
+
+| | |
+| :--- | :--- |
+| [JUDGES.md](JUDGES.md) | Every claim, with a command, expected output and transaction |
+| [LIMITS.md](LIMITS.md) | Every miss, every assumption, every incident |
+| [PROBLEM.md](PROBLEM.md) | Sources and the mainnet measurements |
+| [PROVENANCE.md](PROVENANCE.md) | When things were built, and why the history was squashed once |
+| `contracts/` | `manager`, `account-fleet-manager`, `factory`, and the test vaults |
+| `scripts/` | Live testnet runs, census, static diff |
+| `web/` | The side-by-side demo page and its probe server |
+
+Built by Odun (Emmanuel Olagbemisoye), alone, in Lagos, for Stellar Hacks: Full Orbit. TODO-ODUN: add a demo video link here if you record one.

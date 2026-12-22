@@ -74,6 +74,7 @@ export function Judge() {
                 </div>
               );
             })}
+            {c.txs.length === 0 ? <p className="dim" style={{ fontSize: "0.8rem" }}>No transaction behind this claim. It is checked by running the command above and comparing the output to what is expected.</p> : null}
           </article>
         ))}
       </div>
