@@ -471,3 +471,74 @@ fn guardian_recovery_any_one_cancels_and_silence_executes() {
     mgr.guardian_veto(&1, &vec![&env, 0u32], &vec![&env, veto_sig]);
     assert!(mgr.is_paused());
 }
+
+#[test]
+fn kill_remaining_manager_mutants() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 50_000);
+
+    let admin = Address::generate(&env);
+    let actor = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer).address();
+    let sac_admin = token::StellarAssetClient::new(&env, &sac);
+    sac_admin.mint(&actor, &10_000_000);
+
+    let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
+    let v2_good = env.deployer().upload_contract_wasm(VAULT_V2_GOOD_WASM);
+    let (pk_raw, _sk) = ml_dsa_44::try_keygen().unwrap();
+    let pks = vec![&env, BytesN::from_array(&env, &pk_raw.into_bytes())];
+    let dummy32 = BytesN::from_array(&env, &[9u8; 32]);
+
+    // 1. Constructor recovery-delay floor clamp (0 -> 15, 5 -> 15, 6 -> 18) & PROD_MIN_RECOVERY_DELAY_SECS (7*24*3600 = 604_800)
+    let m_zero = FleetSafetyManagerClient::new(
+        &env,
+        &env.register(FleetSafetyManager, (&admin, &sac, &v1, &Mode::MultiActor, &0u64, &pks, &1u32, &dummy32, &dummy32, &false)),
+    );
+    assert_eq!(m_zero.recovery_delay_secs(), 15);
+    assert!(m_zero.is_demo_recovery_delay());
+
+    let m_exact_floor = FleetSafetyManagerClient::new(
+        &env,
+        &env.register(FleetSafetyManager, (&admin, &sac, &v1, &Mode::MultiActor, &5u64, &pks, &1u32, &dummy32, &dummy32, &false)),
+    );
+    assert_eq!(m_exact_floor.recovery_delay_secs(), 15);
+    assert!(m_exact_floor.is_demo_recovery_delay());
+
+    let m_prod_minus_1 = FleetSafetyManagerClient::new(
+        &env,
+        &env.register(FleetSafetyManager, (&admin, &sac, &v1, &Mode::MultiActor, &201_599u64, &pks, &1u32, &dummy32, &dummy32, &false)),
+    );
+    assert_eq!(m_prod_minus_1.recovery_delay_secs(), 604_797);
+    assert!(m_prod_minus_1.is_demo_recovery_delay());
+
+    let m_prod_exact = FleetSafetyManagerClient::new(
+        &env,
+        &env.register(FleetSafetyManager, (&admin, &sac, &v1, &Mode::MultiActor, &201_600u64, &pks, &1u32, &dummy32, &dummy32, &false)),
+    );
+    assert_eq!(m_prod_exact.recovery_delay_secs(), 604_800);
+    assert!(!m_prod_exact.is_demo_recovery_delay());
+
+    // 2. bootstrap_canary(probe_reserve=0, canary_seed=0) MUST NOT invoke sac.transfer or canary.deposit
+    m_zero.bootstrap_canary(&BytesN::from_array(&env, &[11u8; 32]), &0, &0);
+    // Only the top-level admin auth for bootstrap_canary — zero sub-invocations (kills > 0 -> >= 0 on both)
+    assert_eq!(env.auths().len(), 1);
+    assert_eq!(env.auths()[0].1.sub_invocations.len(), 0);
+
+    // 3. Exact-balance amount_2 == actor_bal MUST succeed (kills actor_bal < amount_2 -> <=)
+    m_zero.stage_canary(&v2_good);
+    let exact_res = m_zero.probe_multi_actor(&actor, &2_000_000, &10_000_000);
+    assert!(exact_res.passed);
+
+    // 4. Downgrade candidate returning version() == 1 (< 2) MUST fail with FAIL_VERSION_NOT_HIGHER (kills v < 2 -> v > 2)
+    let m_downgrade = FleetSafetyManagerClient::new(
+        &env,
+        &env.register(FleetSafetyManager, (&admin, &sac, &v2_good, &Mode::MultiActor, &15u64, &pks, &1u32, &dummy32, &dummy32, &false)),
+    );
+    m_downgrade.bootstrap_canary(&BytesN::from_array(&env, &[12u8; 32]), &0, &0);
+    m_downgrade.stage_canary(&v1);
+    let dg_res = m_downgrade.probe_multi_actor(&actor, &2_000_000, &2_000_000);
+    assert!(!dg_res.passed);
+    assert_eq!(dg_res.failure_code, FAIL_VERSION_NOT_HIGHER);
+}
