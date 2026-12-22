@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-12-21T22:18:05.727Z",
+  "network": "Stellar Mainnet (public)",
+  "source": "https://rpc.lightsail.network",
+  "ledgerWindow": {
+    "startLedger": 66105014,
+    "endLedger": 66120014
+  },
+  "sampling": {
+    "contractEventsScanned": 15000,
+    "distinctContractIds": 166,
+    "customWasmContracts": 3,
+    "sacOrNoCustomWasm": 163,
+    "upgradeableContractsFound": 2
+  },
+  "groupedByController": {
+    "single_key": 0,
+    "multisig": 0,
+    "contract_or_timelock": 0,
+    "unknown_or_opaque": 2
+  },
+  "upgradeableContracts": [
+    {
+      "contractId": "CA526Y2NQWGWVVQ7RFFPGAZMU66PSYJ3UC2MTVAV4ZU7OM5BOPHDXUSG",
+      "wasmSha256": "f0ccdffc29931abe",
+      "upgradeExports": [
+        "upgrade"
+      ],
+      "importsSelfUpgrade": true,
+      "controller": {
+        "type": "unknown_or_opaque",
+        "address": null
+      }
+    },
+    {
+      "contractId": "CCM5AWFXC3CBQQHLMVHSBSJRWIWSOZ5XZE2CTHFQGUKLCGQ3VLOUUTEC",
+      "wasmSha256": "54a9fb1e87c3cca9",
+      "upgradeExports": [
+        "cancel_upgrade",
+        "get_pending_upgrade",
+        "propose_upgrade",
+        "upgrade"
+      ],
+      "importsSelfUpgrade": true,
+      "controller": {
+        "type": "unknown_or_opaque",
+        "address": null
+      }
+    }
+  ],
+  "bigqueryHubbleMetadata": {
+    "dataset": "crypto-stellar.crypto_stellar",
+    "hasContractAndWasmData": true,
+    "tables": [
+      "crypto-stellar.crypto_stellar.contract_code (WASM metadata: contract_code_hash, n_instructions, n_functions, ledger_sequence, closed_at)",
+      "crypto-stellar.crypto_stellar.contract_code_current (current live WASM code entries)",
+      "crypto-stellar.crypto_stellar.contract_data (historical contract storage & instance entries)",
+      "crypto-stellar.crypto_stellar.contract_data_current (current live contract instances & executable WASM hashes)"
+    ],
+    "expectedQueryCost": "Free tier covers 1 TB/month ($0); on-demand beyond 1 TB is $6.25/TB. A column-pruned GROUP BY on contract_data_current (filtering ledger_key_contract_instance) + contract_code_current scans ~1-5 GB (~$0.01-$0.03 on-demand, $0 within free tier). NOT executed yet — awaiting user confirmation before any BigQuery query."
+  },
+  "blindSpots": [
+    "Active-event sampling (15,000 events) misses dormant contracts.",
+    "Admin/controller extraction inspects instance storage only; contracts storing admin in persistent storage or custom key encodings classify as unknown_or_opaque."
+  ]
+}

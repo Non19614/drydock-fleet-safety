@@ -104,6 +104,20 @@ const scU32 = (n) => nativeToScVal(n, { type: "u32" });
 const scBool = (b) => xdr.ScVal.scvBool(b);
 
 const ipHits = new Map();
+const tryOneMinIpHits = new Map();
+let tryOneMinuteInFlight = false;
+const TRY_ONE_MIN_WINDOW_MS = 60_000;
+const TRY_ONE_MIN_MAX_PER_MIN = Number(process.env.TRY_ONE_MIN_MAX_PER_MIN || 1);
+
+function checkTryOneMinuteRate(ip) {
+  if (tryOneMinuteInFlight) return false;
+  const now = Date.now();
+  const arr = (tryOneMinIpHits.get(ip) || []).filter((t) => now - t < TRY_ONE_MIN_WINDOW_MS);
+  if (arr.length >= TRY_ONE_MIN_MAX_PER_MIN) return false;
+  arr.push(now);
+  tryOneMinIpHits.set(ip, arr);
+  return true;
+}
 const stats = {
   totalProbed: 0,
   passed: 0,
@@ -238,7 +252,8 @@ async function runLiveTestnetProbe(candidateWasmBuf) {
           scBytes(wV1),
           scU32(mode),
           scU64(0),
-          scBytes(dummyPqPk),
+          xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
+          scU32(1),
           scBytes(dummyAttPk),
           scBytes(dummyRepoHash),
           scBool(false),
@@ -367,10 +382,11 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "POST" && req.url === "/api/try-one-minute") {
     const ip = req.socket.remoteAddress || "unknown";
-    if (!checkRate(ip)) {
-      res.writeHead(429, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ error: "Rate limit exceeded (max 3/min)" }));
+    if (!checkTryOneMinuteRate(ip)) {
+      res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+      return res.end(JSON.stringify({ error: "Rate limit exceeded for /api/try-one-minute (max 1/min per IP, 1 concurrent)" }));
     }
+    tryOneMinuteInFlight = true;
     (async () => {
       try {
         const kp = Keypair.random(); // Built-in ephemeral test wallet (secret discarded immediately, never logged)
@@ -399,6 +415,8 @@ const server = http.createServer((req, res) => {
       } catch (e) {
         res.writeHead(502, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: false, error: e.message || String(e) }));
+      } finally {
+        tryOneMinuteInFlight = false;
       }
     })();
     return;

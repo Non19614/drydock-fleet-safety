@@ -1,0 +1,120 @@
+{
+  "checkedAt": "2026-12-21T22:18:34.597Z",
+  "baseWasm": "wasm/vault_v1.wasm",
+  "rulesTunedAfterHoldoutVisible": "NONE (defences frozen prior to holdout run; only S6-era rules applied: legacy upgrade() removed from vault_v1.wasm + manifest allowlist)",
+  "measuredStaticDiffCaught": "6/15",
+  "caughtIds": [
+    "H04: UNDECLARED_SENSITIVE_IMPORT:x.4(context::get_ledger_timestamp)",
+    "H05: UNDECLARED_SENSITIVE_IMPORT:x.3(context::get_ledger_sequence)",
+    "H06: UNDECLARED_SENSITIVE_IMPORT:x.3(context::get_ledger_sequence)",
+    "H13: UNDECLARED_NEW_EXPORT:emergency_drain",
+    "H14: UNDECLARED_NEW_EXPORT:stage_upgrade, UNDECLARED_SENSITIVE_IMPORT:l.6(ledger::update_current_contract_wasm)",
+    "H15: UNDECLARED_NEW_EXPORT:manager, UNDECLARED_NEW_EXPORT:manager_sweep"
+  ],
+  "rows": [
+    {
+      "id": "H01",
+      "wasmBytes": 11320,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H02",
+      "wasmBytes": 11099,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H03",
+      "wasmBytes": 11203,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H04",
+      "wasmBytes": 11622,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_SENSITIVE_IMPORT:x.4(context::get_ledger_timestamp)"
+      ]
+    },
+    {
+      "id": "H05",
+      "wasmBytes": 12919,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_SENSITIVE_IMPORT:x.3(context::get_ledger_sequence)"
+      ]
+    },
+    {
+      "id": "H06",
+      "wasmBytes": 11329,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_SENSITIVE_IMPORT:x.3(context::get_ledger_sequence)"
+      ]
+    },
+    {
+      "id": "H07",
+      "wasmBytes": 12747,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H08",
+      "wasmBytes": 13323,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H09",
+      "wasmBytes": 11105,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H10",
+      "wasmBytes": 11104,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H11",
+      "wasmBytes": 11209,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H12",
+      "wasmBytes": 11453,
+      "staticDiffCaught": false,
+      "findings": []
+    },
+    {
+      "id": "H13",
+      "wasmBytes": 11468,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_NEW_EXPORT:emergency_drain"
+      ]
+    },
+    {
+      "id": "H14",
+      "wasmBytes": 11933,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_NEW_EXPORT:stage_upgrade",
+        "UNDECLARED_SENSITIVE_IMPORT:l.6(ledger::update_current_contract_wasm)"
+      ]
+    },
+    {
+      "id": "H15",
+      "wasmBytes": 11895,
+      "staticDiffCaught": true,
+      "findings": [
+        "UNDECLARED_NEW_EXPORT:manager",
+        "UNDECLARED_NEW_EXPORT:manager_sweep"
+      ]
+    }
+  ]
+}
