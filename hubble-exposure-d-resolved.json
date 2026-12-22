@@ -1,0 +1,143 @@
+{
+  "checkedAt": "2026-12-22T16:33:36.528Z",
+  "network": "mainnet",
+  "horizonUrl": "https://horizon.stellar.org",
+  "two_step_abi_fleets_in_top35": {
+    "count_hashes": 5,
+    "total_live_instances": 757,
+    "single_step_hashes": 30,
+    "single_step_live_instances": 154895,
+    "fleets": [
+      {
+        "rank": 16,
+        "wasm_hash": "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5",
+        "pattern": "pool_amm",
+        "instance_count": 337,
+        "two_step_exports": [
+          "apply_upgrade",
+          "commit_upgrade",
+          "revert_upgrade"
+        ]
+      },
+      {
+        "rank": 22,
+        "wasm_hash": "30713fde5d918d02fbaf75cb05a72cc8f922704d73ea86333915c3ba8690fd5b",
+        "pattern": "wallet",
+        "instance_count": 206,
+        "two_step_exports": [
+          "apply_upgrade_policy",
+          "set_upgrade_policy",
+          "upgrade_policy"
+        ]
+      },
+      {
+        "rank": 36,
+        "wasm_hash": "ea1bcc8e68fded8838af05c9cac5de109f2cce30a318b706521855ca3bf3b17a",
+        "pattern": "pool_amm",
+        "instance_count": 85,
+        "two_step_exports": [
+          "apply_upgrade",
+          "commit_upgrade",
+          "revert_upgrade"
+        ]
+      },
+      {
+        "rank": 40,
+        "wasm_hash": "616d95d8dd8ffde2d9697c930fac25dee9a06aff52dfad1c9411c682c41693ea",
+        "pattern": "pool_amm",
+        "instance_count": 67,
+        "two_step_exports": [
+          "apply_upgrade",
+          "commit_upgrade",
+          "revert_upgrade"
+        ]
+      },
+      {
+        "rank": 47,
+        "wasm_hash": "2c976bfd98678f3b6fcf5514420a81ef5e5b9fc1c5b6c60ec6f2dd64448479d5",
+        "pattern": "wallet",
+        "instance_count": 62,
+        "two_step_exports": [
+          "cancel_upgrade",
+          "execute_upgrade",
+          "pending_upgrade",
+          "schedule_upgrade"
+        ]
+      }
+    ]
+  },
+  "observed_batch_apply_upgrades": {
+    "same_tx_commit_and_apply_txs": 61,
+    "same_tx_commit_and_apply_pool_calls": 496,
+    "separate_tx_apply_only_txs": 39,
+    "separate_tx_apply_only_pool_calls": 384,
+    "sample_same_tx_zero_delay": [
+      {
+        "ledger_sequence": 65859800,
+        "closed_at": "2026-12-06 19:33:20",
+        "transaction_id": "282865687121506304",
+        "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "pool_count": 3
+      },
+      {
+        "ledger_sequence": 65859973,
+        "closed_at": "2026-12-06 19:48:15",
+        "transaction_id": "282866430151348224",
+        "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "pool_count": 13
+      },
+      {
+        "ledger_sequence": 65859975,
+        "closed_at": "2026-12-06 19:48:37",
+        "transaction_id": "282866438740877312",
+        "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "pool_count": 13
+      },
+      {
+        "ledger_sequence": 65859977,
+        "closed_at": "2026-12-06 19:48:47",
+        "transaction_id": "282866447330983936",
+        "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "pool_count": 13
+      },
+      {
+        "ledger_sequence": 65859979,
+        "closed_at": "2026-12-06 19:48:59",
+        "transaction_id": "282866455920963584",
+        "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "pool_count": 13
+      }
+    ]
+  },
+  "horizon_commit_lookup": [
+    {
+      "sender": "GDS2MUB762N3HGJHJTRSQRRFPYQVMBUCLURB2ABIKYKOZBNCJRWOM6DW",
+      "start_cursor": "277421863318573056",
+      "pages": 6,
+      "txs_scanned": 1011,
+      "commits_found": 0
+    },
+    {
+      "sender": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+      "start_cursor": "278038891206250496",
+      "pages": 9,
+      "txs_scanned": 1670,
+      "commits_found": 0
+    }
+  ],
+  "measured_nonzero_waiting_periods": {
+    "paired_pool_upgrades": 0,
+    "min_delay_seconds": null,
+    "median_delay_seconds": null,
+    "max_delay_seconds": null,
+    "min_delay_hours": null,
+    "median_delay_hours": null,
+    "max_delay_hours": null,
+    "sample_pairs": []
+  },
+  "blindSpots": [
+    "Only detects on-chain waiting periods where a contract exposes an explicit two-step upgrade ABI (commit_upgrade -> apply_upgrade, schedule_upgrade -> execute_upgrade, or upgrade_policy) and where both calls are visible in the scanned batcher history.",
+    "Cannot detect off-chain waiting periods, governance forum announcements, multisig signing delays, or custom opaque storage-based timelocks in the 30 single-step fleets (154,895 of 155,652 live instances).",
+    "For same-tx commit_upgrade + apply_upgrade calls (61 batch transactions on 2026-12-06), the contract's emergency/zero-delay path executed both steps atomically with a 0-second on-chain waiting period."
+  ]
+}

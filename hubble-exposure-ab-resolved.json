@@ -1,0 +1,263 @@
+{
+  "checkedAt": "2026-12-22T16:30:18.650Z",
+  "network": "mainnet",
+  "horizonUrl": "https://horizon.stellar.org",
+  "signerDataBasis": "latest_account_state_from_horizon",
+  "questionA": {
+    "window": "last_365_days_from_2026-12-22",
+    "total_upgrade_events": 1307,
+    "unique_contracts_upgraded": 1295,
+    "unique_ledgers_with_upgrades": 527,
+    "matched_to_transaction": 1307,
+    "unmatched_to_transaction": 0,
+    "match_mode_counts": {
+      "direct": 373,
+      "param": 550,
+      "single_batch_in_ledger": 384
+    },
+    "same_ledger_same_fleet_batches": 103,
+    "events_in_same_ledger_same_fleet_batches": 853,
+    "largest_same_ledger_same_fleet_batch": {
+      "count": 13,
+      "ledger_sequence": 65859973,
+      "closed_at": "2026-12-06 19:48:15",
+      "prev_wasm_hash": "d691135aade93ff0f7c229e009cde042130a05124cf7202b03d11246b4f9b473",
+      "new_wasm_hash": "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5"
+    },
+    "same_tx_same_fleet_batches": 103,
+    "events_in_same_tx_same_fleet_batches": 853,
+    "largest_same_tx_same_fleet_batch": {
+      "count": 13,
+      "transaction_id": "282866430151348224",
+      "ledger_sequence": 65859973,
+      "closed_at": "2026-12-06 19:48:15",
+      "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+      "invoked_contract_id": "CBZX5A64HWVYXGGXSSWGYZZTUYFNGVKLAESK3XOZDJXYKLOY7MTCFAEV",
+      "fn_name": "batch",
+      "prev_wasm_hash": "d691135aade93ff0f7c229e009cde042130a05124cf7202b03d11246b4f9b473",
+      "new_wasm_hash": "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5"
+    },
+    "same_tx_all_fleets_batches": 99,
+    "events_in_same_tx_all_fleets_batches": 879,
+    "largest_same_tx_all_fleets_batch": {
+      "count": 13,
+      "transaction_id": "282866430151348224",
+      "ledger_sequence": 65859973,
+      "closed_at": "2026-12-06 19:48:15",
+      "source_account": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+      "invoked_contract_id": "CBZX5A64HWVYXGGXSSWGYZZTUYFNGVKLAESK3XOZDJXYKLOY7MTCFAEV",
+      "fn_name": "batch",
+      "distinct_new_wasm_hashes": [
+        "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5"
+      ]
+    }
+  },
+  "questionB": {
+    "signer_data_basis": "Latest account thresholds and signers fetched from Mainnet Horizon (/accounts/<G...>) at check time, not historical signer state at the upgrade ledger.",
+    "unique_sender_accounts": 147,
+    "by_upgrade_event": {
+      "total_matched_events": 1307,
+      "unmatched_events": 0,
+      "threshold_gt_1_events": 728,
+      "threshold_le_1_events": 579,
+      "effective_multisig_med_events": 728,
+      "single_signer_sufficient_events": 579,
+      "merged_or_missing_account_events": 0
+    },
+    "by_unique_transaction": {
+      "total_unique_txs": 527,
+      "threshold_gt_1_txs": 71,
+      "threshold_le_1_txs": 456,
+      "effective_multisig_med_txs": 71,
+      "single_signer_sufficient_txs": 456,
+      "merged_or_missing_account_txs": 0
+    },
+    "top_senders": [
+      {
+        "account_id": "GAV5FBMKD2ZF4X2MGWDNQYUP7KFL7MRM6HZBY7HKQLB4BRHSCCX5J6VS",
+        "event_count": 728,
+        "status": "live",
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2,
+        "active_signer_count": 3,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": true,
+        "effective_multisig_med": true
+      },
+      {
+        "account_id": "GDS2MUB762N3HGJHJTRSQRRFPYQVMBUCLURB2ABIKYKOZBNCJRWOM6DW",
+        "event_count": 152,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GAMPJROHOAW662FINQ4XQOY2ULX5IEGYXCI4SMZYE75EHQBR6PSTJG3M",
+        "event_count": 62,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GBFHQ64M7YMTEF3RTWLK2KV4G2XVZCR5ZFXG2ET3ICKP7IMREX6AK6GM",
+        "event_count": 61,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GC7RIP4D7UETKBZU7FNUYW5XIR2IPLUQDV2DUTZRKVF6C3P2A5QEDSZI",
+        "event_count": 54,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GCZKFJOKSYBSBZ3MTS6EO6DLHQ3M3USZYHKAXER7UUV2KEHY4DQDYKX5",
+        "event_count": 42,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GAZM22DDF3GIKZKOCIPY7FRZZRNPQSIQILC4AD7WSPFVIU2RBSOPXAT7",
+        "event_count": 12,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GA7IOKOYPSZ3FNXETV4GAFYSSJGPSUJFEGOCBJR6ENEFNST5JTOYHZGV",
+        "event_count": 8,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GBE7HNHPERWSXARS5HOOBGRKCCQDH4GU7YLTSAKJYB53ZWBWAHYFM32W",
+        "event_count": 5,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GAVAI7ZUQ2CGW6V5AF4CJGKSHHR5ZGHDZPBWD72GZNVGM64L2CA6VS3R",
+        "event_count": 4,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GAORL43WVWJNBFCL6DX7VI6M5ERZOTSMHKQM6VOYI52UO33CCSTKDPK4",
+        "event_count": 3,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GB7MIYX5LLAJ6ADSIBALCUSD5JG473NAQ2VIW73RO5VZKFBALNMJBF2A",
+        "event_count": 3,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GA22E3DMN7AMSTI3R3YKBA7XXCPUKUID2JMDPW5LYHPUTOZBTJ7XBYV4",
+        "event_count": 3,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GBMCBETJSRAK5ELW23BV3Q7LIEASM3XO6VK7ISJZZQIWUWG2WPFNOTER",
+        "event_count": 3,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      },
+      {
+        "account_id": "GA7IQ7SF3UJO6XIUGXLPR2TBISRKWCT2T7ZKDTDS5TLYGIQD4FIILM45",
+        "event_count": 3,
+        "status": "live",
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0,
+        "active_signer_count": 1,
+        "max_single_signer_weight": 1,
+        "threshold_gt_1": false,
+        "effective_multisig_med": false
+      }
+    ]
+  },
+  "blindSpots": [
+    "Signer thresholds and weights reflect latest Mainnet account state from Horizon, not historical state at the exact upgrade ledger (an account could have added or removed signers after executing an upgrade).",
+    "Soroban smart-contract authorization (require_auth on a contract or a different G-account inside the contract call) can differ from the outer transaction source_account.",
+    "The 384 paired LP-token upgrades (72eb5d52c532...) did not list the LP token contract ID directly in the outer batch() parameters because the AMM pool contract invoked the LP token upgrade internally; they were attributed to the sole batch() transaction in each of those 39 ledgers."
+  ]
+}

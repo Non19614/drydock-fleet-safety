@@ -1,0 +1,502 @@
+[
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "1491266081025087112284", 
+    "token_contract_id": "CAE4ETNAS4NMY4PRMJAVB54Z2XFERW5FD5GDWBOBBK4GNPQHVWGANSHQ", 
+    "total_raw_balance": "1491266081025087112284"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "9199999599987737000", 
+    "token_contract_id": "CDBWQCF7F7MMNKRE23LJIJ6JRVEGIGATMM64SJSWGUAWF4UBY6FNIGSH", 
+    "total_raw_balance": "9199999599987737000"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "9199425739733129663", 
+    "token_contract_id": "CBWKL2EYJRJ7R4ZETCW7EHX3HD5XDDZFYOXAYLDRW4QPLQYM7HEMIKSI", 
+    "total_raw_balance": "9199425739733129663"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "192095853131377117", 
+    "token_contract_id": "CBTBTWKQHBLA7CGS6A6FPPIZQ5LQRB5ZGHCITP24BDMLJAPSZWWRL5NR", 
+    "total_raw_balance": "192095853131377117"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "3", 
+    "holder_count": "17", 
+    "max_single_holder_raw_balance": "170870267562861541", 
+    "token_contract_id": "CDPZK5GUP7PEIXTKBASATC3S5G3RF4A4RDIVMU2F2UVIRXORQJ4NLOP7", 
+    "total_raw_balance": "171455996500007002"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "2", 
+    "holder_count": "142", 
+    "max_single_holder_raw_balance": "30285778600000000", 
+    "token_contract_id": "CB4YK5LZG2EGRHJOS4WNX7AAFP3RR3RS5YJUC6D52V2HDT7EQO2QDF6T", 
+    "total_raw_balance": "125529547000917931"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "6", 
+    "max_single_holder_raw_balance": "58575890529461021", 
+    "token_contract_id": "CC5UXAGZOU27OQBKBYTQMES3NVO6EV6FCMWSNPPHAPIS6S24ENM3C24A", 
+    "total_raw_balance": "84339523609824680"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "7", 
+    "holder_count": "27", 
+    "max_single_holder_raw_balance": "51409589981545126", 
+    "token_contract_id": "CCKCKCPHYVXQD4NECBFJTFSCU2AMSJGCNG4O6K4JVRE2BLPR7WNDBQIQ", 
+    "total_raw_balance": "51886690068502127"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "10", 
+    "holder_count": "272", 
+    "max_single_holder_raw_balance": "24724554139794223", 
+    "token_contract_id": "CAUIKL3IYGMERDRUN6YSCLWVAKIFG5Q4YJHUKM4S4NJZQIA3BAS6OJPK", 
+    "total_raw_balance": "51251606378897992"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "50034717713927283", 
+    "token_contract_id": "CC7NS6NBVYVS3P5OOB5KEY4ANAXKAXBDKITABGE3ASEHU5YANMAIXSJE", 
+    "total_raw_balance": "50034717713927283"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "10000000000000000", 
+    "token_contract_id": "CBGLC4HUN7CBEFBWH55VVB7LORHMTCZG5HGWGNSH6HIDL2SH3GJ66QCH", 
+    "total_raw_balance": "10000000000000000"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "10000000000000000", 
+    "token_contract_id": "CBY6IUGMJDBMGCU66KBZDB73OOA57JQIJOZSJVU44Z5JKSPYCVBMA2Y6", 
+    "total_raw_balance": "10000000000000000"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "3", 
+    "holder_count": "6", 
+    "max_single_holder_raw_balance": "5657134981526125", 
+    "token_contract_id": "CDCKFBZYF2AQCSM3JOF2ZM27O3Y6AJAI4OTCQKAFNZ3FHBYUTFOKICIY", 
+    "total_raw_balance": "7794370531169747"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "2", 
+    "holder_count": "4", 
+    "max_single_holder_raw_balance": "6376803072351793", 
+    "token_contract_id": "CCBYCVCPHCSJ737JLDLHMJCZDUJLJDUN7GSIEPA7PIL42HJE6ENYJI56", 
+    "total_raw_balance": "6382513564583798"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "5504876221681535", 
+    "token_contract_id": "CBAWRPJ44T3F6PSJKNBL4KTL25HIE6743KCC2E2LETJKL5377J43RLZF", 
+    "total_raw_balance": "5504876221681535"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "5336828989673040", 
+    "token_contract_id": "CB36ROHIONNOPFOXVUICM7SZYFXFNTN7NXEHVO6VUJDPTJ6F7AVU6YB7", 
+    "total_raw_balance": "5336828989673040"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "4787719784774124", 
+    "token_contract_id": "CBP2PVKSAX4SYXRIZI6GOXSYMA5QNXBMNUPEHXVH6YOYLCT5EMKQJ7IW", 
+    "total_raw_balance": "4787719784774124"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "4786922775552259", 
+    "token_contract_id": "CAKNTXNKZEGFFS5DHRICS4XAFAEZHO3CEC546LJAMVGTPJUFRAG4E5AV", 
+    "total_raw_balance": "4786922775552259"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "4660646175132356", 
+    "token_contract_id": "CCSBD76Z6IXABCFGFTRDYRGW6S3ZPC5OLKP4ACC4UJEB7HWEAPYFCZS3", 
+    "total_raw_balance": "4660646175132356"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "4594723133438035", 
+    "token_contract_id": "CDHUM25W7XXWMRBSP55MB4MAQHYTVXQHZKIXIOPUGSJGSDZHGVFQAJQJ", 
+    "total_raw_balance": "4594723133438035"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "4097044470593399", 
+    "token_contract_id": "CCRT5HRCS4CGRK4HS2T3ER4U2VD5MCHRFP2XI4COX2AWZCBPPZM5B5KZ", 
+    "total_raw_balance": "4097044470593399"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "2805560485210122", 
+    "token_contract_id": "CAA7SUKHSTHSERIXOR3AZB6CUPWVYDWHHTWH7ZZDU7QPVXJBAJQAUN6Y", 
+    "total_raw_balance": "2805560485210122"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "2695702780285571", 
+    "token_contract_id": "CABU32N37XHFAVIPVMYB5AZ4WZ2VVQK44Z37CLDE4RPKH6EYGIV4ATVV", 
+    "total_raw_balance": "2695702780285571"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "2671235355295438", 
+    "token_contract_id": "CA7GUKAYJP55EJR66D4TMRDUBXLCHIMMH2Y3A7HMG3RVF3CTKQ4QGLHP", 
+    "total_raw_balance": "2671235355295438"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "2577172909052421", 
+    "token_contract_id": "CCNLG26UOVJO7VXCYNXNXZ4RICURQ7P52YAFEGGZK2IIZTJ2AMT6BFSF", 
+    "total_raw_balance": "2577172909052421"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "2357326087979660", 
+    "token_contract_id": "CCLDDLDZVJCFMGLPTLMMPABYP5WDB4JTJ7Q4HVHFF7X5AOVS365RBIDD", 
+    "total_raw_balance": "2357326087979660"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "1886031234668841", 
+    "token_contract_id": "CBJXIEX4JETUHHRWKARRWIA3BEMCDLG4JUXEFPYAE5LO3JFFJSG3JZ5D", 
+    "total_raw_balance": "1886031234668841"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "1314231204220458", 
+    "token_contract_id": "CBSLR24U2OGEUNXOZFPW5DLYSDOPOWSWZAV5VXT5QFMIHIW6VDRIZX7J", 
+    "total_raw_balance": "1314231204220458"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "707270710602992", 
+    "token_contract_id": "CBX33QSOVIMWX2HFG7DGZVCZGF3FQON4GEFLT6QAAXPMY3IHPOSKZBOM", 
+    "total_raw_balance": "943634264109116"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "23", 
+    "holder_count": "374", 
+    "max_single_holder_raw_balance": "209225745773714", 
+    "token_contract_id": "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA", 
+    "total_raw_balance": "596789711383146"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "592787421176417", 
+    "token_contract_id": "CDRAGD2HAI6EDPK626ENJLNMHB4QUVVW6BFYO34P26DBMP2ZB3CF6MDK", 
+    "total_raw_balance": "592787421176417"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "162295113894114", 
+    "token_contract_id": "CCDEEFCQIHYH726BC66ANR7OZ73TCX65MAPXD4LTPTUP5DOF5OU7TTK2", 
+    "total_raw_balance": "262295113894114"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CAYYRIB4U3SS63LDLQXNZ5IBE3OMMOPAW3DWBFXNWBAKVVTWHSEV5OOC", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CD36BGY47ABQQU4DTDNZPG45MS2HCMOO46KP4ZWAPNAMFCWI7XHUAKS4", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CC7Y7IOL6NOMWFW3PQZXK5IVVABVB3H3F4CQQYZJ323GHZ4BCX3FNYIT", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CDMNIBKBARP526OGW3F6WBVUDICHDDYMPH4JAJC2JCA57WBXOIP46GYL", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CD6BLHXB3G4TOX3YQUHWLRTYOFFNKRMAY4ZVLMBCRRHWRQJQS33MPQI4", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CBSZTDTA2GKNMLZFSMBLVN4274YRK3WJDEXYAUUVETBHZ72MOKCKIXAY", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CCXXF7X3JZ4XLPP63UR5L3ICGPAV2BUDATCL4RUZFN4EAIED2D5FMXUT", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CCIGWSAPJZPBXJX7ZLFKLL6PLSMFUY3IS442I7LK6ZWBFCRXWSQ4R7B3", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CDEDJGX5H6A54VLV3W7JDJEYXAJS3OZTEPSHN4PFOAFZFFOAGNHTAVXP", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CAUSCPPL7HBNQ2AFOGXIG2C25QKWPNSVOKKB6J5URMUOB62JB5B3BXDX", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CAXURSJNLS5AXA6DXXFPZKK2QVIVP6DZREIY7AJAPNTPW4AH4HU7BKRJ", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CD7UG4MSYKUP6AEGZZXO6VL4C5GSJQSKOAFGUYJEX6MIW46ZH22QUZFH", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CDR6YJR2CWF7ADWKHNHRFB2KAA37R4XB2EZLOD4MDFO4RYVIVT2TDGVO", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CBR5OZTDL6FO5SZEUKW6IPNFBXP6CLBXKBR2AOG7NNTYOT3RVMWCO3FB", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "2", 
+    "max_single_holder_raw_balance": "160698475159862", 
+    "token_contract_id": "CCL6DPQDOSXHFPS4OT5IJNM4ICI4DTUPJ5VZHMKZCTEPJTOHIQLG53RX", 
+    "total_raw_balance": "260698475159862"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "246305418719211", 
+    "token_contract_id": "CAXVLOKCORHVCTSQ7GQ4HLIKE62O7ASPN63QXBGGU7MOMMCAH36EQD3P", 
+    "total_raw_balance": "246305418719211"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "1", 
+    "holder_count": "1", 
+    "max_single_holder_raw_balance": "199296672375137", 
+    "token_contract_id": "CD2XOGQ7P4X4M23ADSOCLHIE47X6F72A5MGEO6AAKZT5Q5IHHMKTYNAM", 
+    "total_raw_balance": "199296672375137"
+  }, 
+  {
+    "asset_code": "", 
+    "asset_issuer": "", 
+    "asset_type": "", 
+    "distinct_fleet_hashes": "21", 
+    "holder_count": "53041", 
+    "max_single_holder_raw_balance": "36128459901711", 
+    "token_contract_id": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75", 
+    "total_raw_balance": "197097939629760"
+  }
+]
