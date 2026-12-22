@@ -35,7 +35,7 @@ jobs:
       - name: Verify deployed-equals-built WASM SHA-256
         run: node scripts/check-deployed-equals-built.cjs --artifact
       - name: Generate SEP-55 GitHub Build Provenance Attestation
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
