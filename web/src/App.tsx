@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
-import { API_BASE, REPO_URL } from "./config";
+import { useEffect } from "react";
+import { REPO_URL } from "./config";
 import { Mark, Pill, ToastHost } from "./components";
 import { Icon } from "./icons";
 import { href, useRoute } from "./router";
 import type { Route } from "./router";
-import type { HealthResponse } from "../shared/types";
+import { BootCard } from "./boot";
+import { startServerCheck, useServerSnap } from "./serverState";
 import { Landing } from "./pages/Landing";
 import { Probe } from "./pages/Probe";
 import { Upgrade } from "./pages/Upgrade";
@@ -14,42 +15,18 @@ import { Limits } from "./pages/Limits";
 
 type Srv = "checking" | "online" | "waking" | "offline";
 
-export function useServer(): { state: Srv; note: string; recheck: () => void } {
-  const [state, setState] = useState<Srv>("checking");
-  const [note, setNote] = useState("Checking the probe server…");
-  const check = async () => {
-    if (!navigator.onLine) {
-      setState("offline");
-      setNote("You're offline. Recorded proofs still open on-chain.");
-      return;
-    }
-    setState("checking");
-    const ctrl = new AbortController();
-    const t = window.setTimeout(() => ctrl.abort(), 8000);
-    try {
-      const r = await fetch(`${API_BASE}/api/health`, { signal: ctrl.signal });
-      window.clearTimeout(t);
-      if (!r.ok) throw new Error("bad");
-      const j = (await r.json()) as HealthResponse;
-      setState("online");
-      setNote(`Probe server online · queue ${j.queueDepth}`);
-    } catch {
-      window.clearTimeout(t);
-      setState("waking");
-      setNote("Server waking up. This can take about a minute on the free tier.");
-    }
-  };
-  useEffect(() => {
-    void check();
-    const on = () => void check();
-    window.addEventListener("online", on);
-    window.addEventListener("offline", on);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", on);
-    };
-  }, []);
-  return { state, note, recheck: () => void check() };
+export function useServer(): { state: Srv; ready: boolean; note: string; recheck: () => void } {
+  const snap = useServerSnap();
+  const state: Srv = snap.phase === "stalled" ? "waking" : snap.phase;
+  const note =
+    snap.phase === "online"
+      ? `Probe server online · queue ${snap.queue}`
+      : snap.phase === "offline"
+        ? "You're offline. Recorded proofs still open on-chain."
+        : snap.phase === "checking"
+          ? "Checking the probe server…"
+          : "Server waking up. This can take about a minute on the free tier.";
+  return { state, ready: snap.phase === "online" || snap.phase === "stalled", note, recheck: () => startServerCheck(true) };
 }
 
 const NAV: { r: Route; label: string; icon: "probe" | "clock" | "fleet" | "check" | "limits" }[] = [
@@ -96,8 +73,21 @@ function Shell({ route, srv, children }: { route: Route; srv: ReturnType<typeof 
 export function App() {
   const route = useRoute();
   const srv = useServer();
+  useEffect(() => {
+    startServerCheck();
+    const onMove = (e: PointerEvent) => {
+      const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(".card, .tile, .claim, .num, .ada");
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      t.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      t.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
   return (
     <ToastHost>
+      <div className="scroll-progress" aria-hidden />
       <a className="skip" href="#main">Skip to content</a>
       {route === "/" ? (
         <Landing />
@@ -110,6 +100,7 @@ export function App() {
           {route === "/limits" && <Limits />}
         </Shell>
       )}
+      {route !== "/app/probe" ? <BootCard withNav={route !== "/"} /> : null}
     </ToastHost>
   );
 }

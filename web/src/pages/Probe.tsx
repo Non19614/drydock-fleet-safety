@@ -3,6 +3,7 @@ import { API_BASE, MAX_WASM_BYTES } from "../config";
 import { ExplorerLink, HashChip, Loader, Pill, RejectedStamp, useToast } from "../components";
 import type { ApiErrorResponse, ProbeResponse, TryOneMinuteResponse } from "../../shared/types";
 import type { useServer } from "../App";
+import { BootCard } from "../boot";
 
 const STEPS = ["Fund throwaway testnet accounts", "Deploy a fresh fleet", "Stage the bad update", "Run the multi-user check", "Try the early promote and owner exit"];
 
@@ -60,7 +61,6 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
       window.clearTimeout(t);
       timers.current.forEach((x) => window.clearTimeout(x));
       setBusy(false);
-      srv.recheck();
     }
   }
 
@@ -89,13 +89,14 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
   return (
     <>
       <Header srv={srv} />
+      <BootCard variant="inline" />
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card" aria-labelledby="one">
           <span className="eyebrow">Option 1</span>
           <h2 id="one" style={{ fontSize: "1.5rem", margin: "8px 0 8px", letterSpacing: "-0.02em" }}>One-minute live check</h2>
           <p className="muted" style={{ fontSize: "0.92rem" }}>Drydock deploys a new fleet, stages a known bad update and runs the multi-user check. About a minute.</p>
           <div style={{ marginTop: 18 }}>
-            <button type="button" className="btn primary" onClick={() => void runLive()} disabled={busy}>{busy ? <><span className="spinner-dot" /> Running</> : "Run the live check"}</button>
+            <button type="button" className="btn primary" onClick={() => void runLive()} disabled={busy || !srv.ready}>{busy ? <><span className="spinner-dot" /> Running</> : srv.ready ? "Run the live check" : "Waiting for the server…"}</button>
           </div>
           {busy || res ? (
             <div className="prog" aria-live="polite">
@@ -146,7 +147,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
             <div className="dim" style={{ fontSize: "0.8rem", marginTop: 6 }}>{file ? `${file.size.toLocaleString()} bytes` : "Nothing is stored."}</div>
           </div>
           <div style={{ marginTop: 16 }}>
-            <button type="button" className="btn primary" onClick={() => void runProbe()} disabled={pBusy || !file}>{pBusy ? <><span className="spinner-dot" /> Probing</> : "Probe it"}</button>
+            <button type="button" className="btn primary" onClick={() => void runProbe()} disabled={pBusy || !file || !srv.ready}>{pBusy ? <><span className="spinner-dot" /> Probing</> : srv.ready ? "Probe it" : "Waiting for the server…"}</button>
           </div>
           {pBusy ? <Loader label="Probing" /> : null}
           {pRes ? (

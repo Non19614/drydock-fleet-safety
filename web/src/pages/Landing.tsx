@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CountUp, ExplorerLink, Mark, Pill, RejectedStamp, Reveal } from "../components";
+import { Words } from "../boot";
 import { CENSUS, DRYDOCK_STEPS, USUAL_SELF_TEST_STEPS } from "../data";
 import { href } from "../router";
 import { REPO_URL } from "../config";
@@ -113,7 +114,7 @@ export function Landing() {
         <section className="hero">
           <div className="page-enter">
             <Pill tone="green" live>Stellar testnet · Protocol 30</Pill>
-            <h1 style={{ marginTop: 18 }}>Test the update <em>as a user.</em> Then wait.</h1>
+            <h1 style={{ marginTop: 18 }}><Words text="Test the update as a user. Then wait." em={["as", "a", "user"]} /></h1>
             <p className="lede">Before an app update can touch your money, Drydock tests it as an ordinary user and holds it for a delay. During the delay you can walk out with your funds. It does this for a whole fleet of Soroban contracts at once.</p>
             <div className="row cta">
               <a className="btn primary" href={href("/app/probe")}>Open the app</a>

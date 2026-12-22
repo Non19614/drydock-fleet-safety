@@ -1,6 +1,6 @@
 export const API_BASE: string = (
   import.meta.env.VITE_API_BASE?.trim() ||
-  (import.meta.env.DEV ? "http://127.0.0.1:3085" : "https://drydock-probe-api.onrender.com")
+  (import.meta.env.DEV ? "http://127.0.0.1:3085" : "https://drydock-fleet-safety.onrender.com")
 ).replace(/\/$/, "");
 
 export const EXPLORER_TX = "https://stellar.expert/explorer/testnet/tx/";
