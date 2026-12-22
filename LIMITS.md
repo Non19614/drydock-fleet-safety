@@ -20,12 +20,20 @@
      - **Option A (`prove_auth_bypass`) — Liveness, not Soundness:** `AccountFleetManager::prove_auth_bypass()` is a permissionless on-chain fraud-proof backed by a verifiable nothing-up-my-sleeve burned canary owner key (`sha256("DRYDOCK_BURNED_CANARY_OWNER_V1" || manager_xdr || network_id)`, no private key exists). Its **soundness** is purely on-chain (no trusted verifier can forge a false positive on an honest account), **but it relies on a liveness assumption**: at least one keeper, watcher, or user must submit `prove_auth_bypass()` during the timelock window before `promote_prod`.
      - **Canary-Instance-Only Limit (Address-Targeted Account Trojan):** `prove_auth_bypass()` exercises `__check_auth` **only on the canary smart-account instance**. An address-targeted account trojan (`account_fleet_v2_addr_targeted_trojan`) that enforces Ed25519 verification when `env.current_contract_address() == canary_addr` and accepts any signature on every production account address is a **recorded miss** for both `probe_canary` and `prove_auth_bypass`. Stopping it relies on **SEP-55 pinned-repo attestation**, **offline ML-DSA-44 guardian review/veto**, and **timelocked user exit**.
 
-8. **Surviving `cargo-mutants` Mutants — All 6 Contract Crates (`281 tested: 161 caught, 91 missed, 29 unviable` — `63.9%` viable kill rate; property tests `prop_*` and `s3_timelock*` skipped):**
-   - `fleet-factory`: **`0` missed (`100%` kill rate)**.
-   - `account-fleet`: **`1` missed** (equivalent `version -> 1`).
-   - `fleet-manager`: **`11` missed** (`7` equivalent/unreachable `unwrap_or(-1)`/`>= 0` + `4` boundary checks in `verify_guardian_quorum`, `probe_multi_actor` `<`→`<=`, `propose_guardian_rotation` `||`→`&&`, `propose_guardian_recovery` `>`→`<`).
-   - `account-fleet-manager`: **`16` missed** (unit-test gaps in `submit_attestation`/`guardian_veto`/`guardian_unpause`/`promote_prod`, exercised live on Testnet by `scripts/account-fleet-live.cjs`).
-   - `vault-v1` & `vault-v2-good`: **`63` missed** — honest architectural test gap: both crates have `0` direct Rust unit tests because manager tests load their pre-compiled `wasm/*.wasm` via `include_bytes!`, so mutating `contracts/vault-v1/src/lib.rs` or `vault-v2-good/src/lib.rs` is invisible to `cargo test`.
+8. **Surviving `cargo-mutants` Mutants — All 6 Contract Crates (`295 tested: 247 caught, 19 missed, 29 unviable` — `92.9%` viable kill rate; property tests `prop_*`, `s3_timelock*`, and multi-trojan suites skipped):**
+   - `fleet-factory`: **`0` missed (`100%`)**.
+   - `account-fleet`: **`1` missed** (`lib.rs:30` `version -> 1`, equivalent — never mutated).
+   - `account-fleet-manager`: **`1` missed** (`lib.rs:287` `probe_canary` `<`→`>`, unreachable because `candidate == prod` rejected earlier; all 15 prior attestation/guardian/getter misses killed).
+   - `vault-v1`: **`1` missed** (`lib.rs:123` `is_paused -> false`, equivalent — `Paused` never set true).
+   - `vault-v2-good`: **`1` missed** (`lib.rs:119` `is_paused -> false`, equivalent — `Paused` never set true).
+   - `fleet-manager`: **`15` missed**:
+     - `lib.rs:19` (`*`→`+` ×2 in `PROD_MIN_RECOVERY_DELAY_SECS = 7 * 24 * 3600`) & `lib.rs:1167` (`is_demo_recovery_delay -> true`, `<`→`<=`): unit tests only exercised demo delays (`< 7d`), not `>= 7d` production delay.
+     - `lib.rs:237` (`+`→`*` in `verify_guardian_quorum` return `Ok(expected_nonce + 1)`): equivalent — return `u64` is discarded (storage write `set(expected_nonce + 1)` is killed).
+     - `lib.rs:277` (`<`→`==`, `<`→`<=` in `__constructor` floor clamp): unit tests used `60s` (`180 >= 15`), while live Testnet (`e2e-factory-50-upgrade-live.cjs`) verified `min_timelock = 0` → `15s`.
+     - `lib.rs:326, 337` (`>`→`>=` in `bootstrap_canary` `probe_reserve`/`canary_seed`): equivalent at `0`.
+     - `lib.rs:527, 633, 666, 683` (`delete -` in `unwrap_or(-1)`): unreachable unless `total_deposited()` fails while vault balance == `1` stroop.
+     - `lib.rs:599` (`<`→`<=` in `actor_bal < amount_2`): boundary check on exact-balance `amount_2`.
+     - `lib.rs:604` (`<`→`>` in `probe_multi_actor` `v < 2`): unreachable when `v1` is rejected by `candidate == prod` and test candidates return `2`.
 
 | # | Location | Mutation | Classification & Reason |
 |---:|---|---|---|
