@@ -66,5 +66,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build:web
+      - run: npm run build:server
+      - run: npm run build:sdk
       - run: npm test
       - run: node sdk/ts/test.cjs
+      - run: node sdk/ts/dist/test.js
