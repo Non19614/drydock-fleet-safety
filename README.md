@@ -8,7 +8,8 @@
 ## Try It Now (Node Only, No Wallet)
 
 ```bash
-cd fleet-safety && npm ci && npm test
+git clone https://github.com/Non19614/drydock-fleet-safety && cd drydock-fleet-safety
+npm ci && npm test
 ```
 
 - `npm test`: verifies recorded Stellar Testnet proof transactions (`m0-proof.json`, `m2-m3-proof.json`).
