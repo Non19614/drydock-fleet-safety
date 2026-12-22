@@ -85,6 +85,22 @@ const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
 const RESERVE_DAILY_JOB_CAP = Number(process.env.RESERVE_DAILY_JOB_CAP || 40);
 const MAX_CONCURRENT_HEAVY_JOBS = Number(process.env.MAX_CONCURRENT_HEAVY_JOBS || 2);
 const MAX_HEAVY_QUEUE_DEPTH = Number(process.env.MAX_HEAVY_QUEUE_DEPTH || 5);
+export const MAX_TX_FEE_STROOPS = Number(process.env.MAX_TX_FEE_STROOPS || 50_000_000); // 5 XLM max per Soroban tx
+export const TESTNET_BUSY_MESSAGE = "Testnet is busy, try again in a few minutes";
+
+function formatError(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === "object") {
+    const rec = e as Record<string, unknown>;
+    if (typeof rec.message === "string" && rec.message) return rec.message;
+    try {
+      return JSON.stringify(e).slice(0, 260);
+    } catch {
+      return String(e);
+    }
+  }
+  return String(e);
+}
 
 export function clientIp(req: IncomingMessage): string {
   // Live Render (https://drydock-fleet-safety.onrender.com) runs behind Cloudflare
@@ -441,7 +457,20 @@ async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.
   if ("error" in sim && sim.error) {
     throw new Error(`${label} sim error: ${sim.error.slice(0, 220)}`);
   }
+  const minResourceFee = Number(
+    "minResourceFee" in sim && sim.minResourceFee !== undefined ? sim.minResourceFee : 0
+  );
   tx = rpc.assembleTransaction(tx, sim).build();
+  const assembledFee = Number(tx.fee);
+  if (
+    (Number.isFinite(minResourceFee) && minResourceFee > MAX_TX_FEE_STROOPS) ||
+    (Number.isFinite(assembledFee) && assembledFee > MAX_TX_FEE_STROOPS)
+  ) {
+    console.warn(
+      `[fee-guard] ${label} blocked: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${MAX_TX_FEE_STROOPS} stroops`
+    );
+    throw new HttpError(TESTNET_BUSY_MESSAGE, 503);
+  }
   tx.sign(kp);
   const sent = await serverRpc.sendTransaction(tx);
   if (sent.status === "ERROR") {
@@ -485,12 +514,72 @@ async function fundWithBackoff(pubKey: string, maxRetries = 4): Promise<void> {
 const RESERVE_ADMIN_XLM = "600";
 const RESERVE_ALICE_XLM = "150";
 
+/**
+ * Read-only preflight check before draining XLM from the reserve account:
+ * simulates a representative contract-create write (never signed, never submitted, 0 XLM spent)
+ * using the reserve account as source and aborts with TESTNET_BUSY_MESSAGE if Testnet write fees
+ * exceed MAX_TX_FEE_STROOPS.
+ */
+async function assertTestnetWriteFeeWithinCap(sourcePub: string): Promise<void> {
+  const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
+  const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
+  const wV1 = crypto.createHash("sha256").update(v1Buf).digest();
+  const wMgr = crypto.createHash("sha256").update(mgrBuf).digest();
+  const dummyPqPk = Buffer.alloc(1312, 7);
+  const dummyAttPk = Buffer.alloc(32, 9);
+  const dummyRepoHash = Buffer.alloc(32, 5);
+  const acct = await serverRpc.getAccount(sourcePub);
+  const probeTx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "200000" })
+    .addOperation(
+      Operation.createCustomContract({
+        address: new Address(sourcePub),
+        wasmHash: wMgr,
+        salt: crypto.randomBytes(32),
+        constructorArgs: [
+          scAddr(sourcePub),
+          scAddr(XLM_SAC),
+          scBytes(wV1),
+          scU32(1),
+          scU64(60),
+          xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
+          scU32(1),
+          scBytes(dummyAttPk),
+          scBytes(dummyRepoHash),
+          scBool(false),
+        ],
+      })
+    )
+    .setTimeout(60)
+    .build();
+  const sim = await serverRpc.simulateTransaction(probeTx);
+  if ("error" in sim && sim.error) {
+    // If WASM is not currently on-ledger, skip preflight and let sendOp enforce per-tx cap.
+    return;
+  }
+  const minResourceFee = Number(
+    "minResourceFee" in sim && sim.minResourceFee !== undefined ? sim.minResourceFee : 0
+  );
+  const assembled = rpc.assembleTransaction(probeTx, sim).build();
+  const assembledFee = Number(assembled.fee);
+  if (
+    (Number.isFinite(minResourceFee) && minResourceFee > MAX_TX_FEE_STROOPS) ||
+    (Number.isFinite(assembledFee) && assembledFee > MAX_TX_FEE_STROOPS)
+  ) {
+    console.warn(
+      `[fee-guard] preflight blocked before reserve funding: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${MAX_TX_FEE_STROOPS} stroops`
+    );
+    throw new HttpError(TESTNET_BUSY_MESSAGE, 503);
+  }
+}
+
 async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefunded_reserve" | "friendbot"> {
   if (RESERVE_SECRET_KEY) {
+    const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+    // Check live Testnet write fee BEFORE consuming daily cap or transferring reserve XLM.
+    await assertTestnetWriteFeeWithinCap(reserve.publicKey());
     // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
     consumeReserveBudget();
     try {
-      const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
       const acct = await serverRpc.getAccount(reserve.publicKey());
       const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
         .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: RESERVE_ADMIN_XLM }))
@@ -531,10 +620,12 @@ async function waitForAccountReady(pubKey: string): Promise<void> {
 
 async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | "friendbot"> {
   if (RESERVE_SECRET_KEY) {
+    const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+    // Check live Testnet write fee BEFORE consuming daily cap or transferring reserve XLM.
+    await assertTestnetWriteFeeWithinCap(reserve.publicKey());
     // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
     consumeReserveBudget();
     try {
-      const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
       const acct = await serverRpc.getAccount(reserve.publicKey());
       const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
         .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "200" }))
@@ -1145,7 +1236,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           } catch (e: unknown) {
             job.finishedAt = Date.now();
             job.status = "failed";
-            job.error = e instanceof Error ? e.message : String(e);
+            job.error = formatError(e);
           }
         }
       );
@@ -1356,7 +1447,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
         } catch (e: unknown) {
           job.finishedAt = Date.now();
           job.status = "failed";
-          job.error = e instanceof Error ? e.message : String(e);
+          job.error = formatError(e);
         }
       }
     );
@@ -1501,7 +1592,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
         } catch (e: unknown) {
           job.finishedAt = Date.now();
           job.status = "failed";
-          job.error = e instanceof Error ? e.message : String(e);
+          job.error = formatError(e);
         } finally {
           releaseProbeSlot();
         }
