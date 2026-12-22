@@ -1,0 +1,138 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "openZeppelinCrates": {
+    "repo": "https://github.com/OpenZeppelin/stellar-contracts",
+    "rev": "239b89c85c515e72a8c9f9c29d59a48381e583f3",
+    "crates": [
+      "stellar-contract-utils 0.8.0",
+      "stellar-access 0.8.0",
+      "stellar-macros 0.8.0"
+    ],
+    "license": "MIT"
+  },
+  "generatedAt": "2026-12-22T17:57:00.155Z",
+  "totalElapsedMs": 134143,
+  "contracts": {
+    "ozVaultId": "CCIXYVA2TW4TAJ3LFOEB7RE4I6NAVFFD7RDDE7XW55W4BHHOXX7SGPR5",
+    "drydockManagerId": "CDZ7IXX2Q2YH65XCTHQCCB3IMGFL7672V2OEQGBGALND4MWHQWTDZX7Y",
+    "canaryVaultId": "CBPSTIYWJ42RSXB5APROUZTBO6CYW2N4AG4GLCHJUQL36K3VI3Q6PZ6J"
+  },
+  "roleHandoff": {
+    "deployOzVaultV1": {
+      "hash": "47bad5eee0364ef5423de5a9bf2551433c357a9786586efe69c57041ff91d9ae",
+      "ledger": 6387690,
+      "ms": 7436
+    },
+    "visitorDepositV1": {
+      "hash": "7e6ebafb3305e85899d9a36ebb37f9fc633378518558b80cd81e9d87c90ff988",
+      "ledger": 6387691,
+      "ms": 3715
+    },
+    "deployDrydockManager": {
+      "hash": "d52dc072ff76c52081471e6ef7d9ed9a5d79723d3480aff875e1fa723644708a",
+      "ledger": 6387692,
+      "ms": 6636
+    },
+    "bootstrapCanary": {
+      "hash": "750e918344387d8acf4c8e772f9137956c351e67bccd958e66ed20ae372f5a9c",
+      "ledger": 6387693,
+      "ms": 3822
+    },
+    "grantUpgraderToManager": {
+      "hash": "f0fa6aec9972b6d97277aca767f23398318fd4c5e35056623e681d52e5caab93",
+      "ledger": 6387694,
+      "ms": 5922
+    },
+    "revokeUpgraderFromAdmin": {
+      "hash": "3da618f854e6623fd8f63daa46afd59641eb75101bdbbd9a0ed345e27c9450b9",
+      "ledger": 6387695,
+      "ms": 3598
+    },
+    "renounceAdmin": {
+      "hash": "f2d4fde9442ad27cf5d1f82f2a6610095e30bafb40bfd05e659ad94b7ceaa9db",
+      "ledger": 6387696,
+      "ms": 6185
+    },
+    "adminUnsetAfterRenounce": true,
+    "adminRegrantBlocked": {
+      "blocked": true,
+      "error": "HostError: Error(Contract, #2000)"
+    },
+    "directAdminUpgradeBlocked": {
+      "blocked": true,
+      "error": "HostError: Error(Contract, #2000)"
+    }
+  },
+  "v2GoodUpgrade": {
+    "wasmSha256": "02212261a4297cef66c7552aac545a3a089b5b6404f4413f4344b89844e7a36e",
+    "stageTx": {
+      "hash": "5aad122ed764fa6c451100160af8a7cd3db71fe4c85e87bfaded79b7f02f48d0",
+      "ledger": 6387698,
+      "ms": 8752
+    },
+    "probeRealUserTx": {
+      "hash": "19c99a10eaab56343aa78e1675044470ab3141dc3c563e89878341659eba9760",
+      "ledger": 6387699,
+      "ms": 3822,
+      "passed": true,
+      "failureCode": 0
+    },
+    "earlyPromoteRejected": {
+      "errorCode": 8,
+      "error": "HostError: Error(Contract, #8)"
+    },
+    "unattestedPromoteRejected": {
+      "errorCode": 11,
+      "error": "HostError: Error(Contract, #11)"
+    },
+    "submitAttestationTx": {
+      "hash": "ab671e1f17d9cc77d48825b8ec78bc0125244c0c63b01261b39be40d64d418ad",
+      "ledger": 6387704,
+      "ms": 6446
+    },
+    "promoteUpgradeableTx": {
+      "hash": "bec9b091e2690f241929e948314df1395f57984a0a3fb4563d2f53a8ae5d00b5",
+      "ledger": 6387705,
+      "ms": 3765
+    },
+    "versionAfterUpgrade": 2,
+    "visitorBalancePreservedStroops": "25000000"
+  },
+  "v2TrojanLabelledSynthetic": {
+    "wasmSha256": "6d801f0e0f86bc192c09d7e997eeabb4f02c47231493ed456dd2d1b98096b2e1",
+    "mechanism": "Honest deposit/withdraw + hidden insider_sweep(recipient)",
+    "stageTx": {
+      "hash": "2cb78d93a922103308b53eb3333d62373f65cb8566918a1fb9fb642eb369dd0c",
+      "ledger": 6387706,
+      "ms": 4870
+    },
+    "realUserTest": {
+      "stopped": false,
+      "failureCode": 0,
+      "txHash": "d0c4384d614b75ec865a0743870b5f7f61f776457efde9a43d003a8b07c76aab",
+      "ledger": 6387707,
+      "ms": 3816
+    },
+    "timelockAndOwnerExit": {
+      "earlyPromoteStopped": true,
+      "earlyPromoteErrorCode": 8,
+      "earlyPromoteError": "HostError: Error(Contract, #8)",
+      "ownerExitTxHash": "a141c423abb46ebbacde0d06bf22ac72243166fac2fa692c0552ce2ad530ee9b",
+      "ownerExitLedger": 6387708,
+      "ownerExitMs": 5910
+    },
+    "sep55AttestationGate": {
+      "stopped": true,
+      "errorCode": 11,
+      "error": "HostError: Error(Contract, #11)"
+    },
+    "guardianVeto3of5": {
+      "stopped": true,
+      "vetoTxHash": "f0dcdb1fd9fd41f139b7bc760ef434d0865ab080298dbdeaa578c1f98ee7a88e",
+      "vetoLedger": 6387712,
+      "vetoMs": 4084,
+      "postVetoErrorCode": 9,
+      "postVetoError": "HostError: Error(Contract, #9)"
+    }
+  }
+}

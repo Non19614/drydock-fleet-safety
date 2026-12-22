@@ -1,0 +1,13 @@
+[package]
+name = "vault-oz-v2-good"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-contract-utils = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "239b89c85c515e72a8c9f9c29d59a48381e583f3" }
+stellar-access = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "239b89c85c515e72a8c9f9c29d59a48381e583f3" }
+stellar-macros = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "239b89c85c515e72a8c9f9c29d59a48381e583f3" }
