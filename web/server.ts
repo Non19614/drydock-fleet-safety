@@ -301,7 +301,10 @@ async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefun
   return "friendbot";
 }
 
-export async function runLiveTestnetProbe(candidateWasmBuf: Buffer): Promise<LiveProbeDetails> {
+export async function runLiveTestnetProbe(
+  candidateWasmBuf: Buffer,
+  options: { includeOwnerExit?: boolean } = {}
+): Promise<LiveProbeDetails> {
   const admin = Keypair.random();
   const alice = Keypair.random();
   const dummyPqPk = Buffer.alloc(1312, 7);
@@ -372,24 +375,51 @@ export async function runLiveTestnetProbe(candidateWasmBuf: Buffer): Promise<Liv
     multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
   );
 
+  let prodVaultId: string | undefined;
+  let ownerExit: SendOpResult | undefined;
+  if (options.includeOwnerExit) {
+    const depProd = await sendOp(
+      "deploy_prod_vault",
+      admin,
+      multiMgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
+    );
+    const deployedList = depProd.retval as string[];
+    prodVaultId = String(deployedList[0] || "");
+    const prodVault = new Contract(prodVaultId);
+    await sendOp(
+      "owner_deposit_v1",
+      alice,
+      prodVault.call("deposit", scAddr(alice.publicKey()), scI128(25_000_000))
+    );
+    ownerExit = await sendOp(
+      "owner_exit_v1",
+      alice,
+      prodVault.call("withdraw", scAddr(alice.publicKey()), scI128(25_000_000))
+    );
+  }
+
   const naiveRet = (naiveProbe.retval || {}) as { passed?: boolean; failure_code?: number };
   const multiRet = (multiProbe.retval || {}) as { passed?: boolean; failure_code?: number };
 
   return {
     network: "Stellar Testnet (Protocol 30)",
     fundingSource,
+    actorPublicKey: alice.publicKey(),
     disposableManagers: { naive: naiveId, multiActor: multiId },
+    prodVaultId,
     txs: {
       uploadCandidate: upCand.hash,
       naiveStage: naiveStage.hash,
       naiveProbe: naiveProbe.hash,
       multiStage: multiStage.hash,
       multiProbe: multiProbe.hash,
+      ownerExit: ownerExit?.hash,
     },
     explorerLinks: {
       uploadCandidate: upCand.explorerUrl,
       naiveProbe: naiveProbe.explorerUrl,
       multiProbe: multiProbe.explorerUrl,
+      ownerExit: ownerExit?.explorerUrl,
     },
     naiveResult: {
       passed: Boolean(naiveRet.passed),
@@ -516,36 +546,50 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     }
     tryOneMinuteInFlight = true;
     void (async () => {
+      const startedAt = Date.now();
       try {
-        const kp = Keypair.random();
-        const fb = await fetch(`${FRIENDBOT_URL}/?addr=${kp.publicKey()}`);
-        const rpcSrv = new rpc.Server(RPC_URL);
-        const m0 = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "m0-proof.json"), "utf8")) as {
-          trojanSeparation: { multiActor: { trojanProbeTx: string } };
-        };
-        const s1Path = path.join(ROOT_DIR, "s1-exit-proof.json");
-        const s1 = fs.existsSync(s1Path)
-          ? (JSON.parse(fs.readFileSync(s1Path, "utf8")) as { txs?: { exitWhilePendingTimelock?: string } })
-          : null;
-        const rejectTx = m0.trojanSeparation.multiActor.trojanProbeTx;
-        const exitTx = s1?.txs?.exitWhilePendingTimelock ?? null;
-        const [r1, r2] = await Promise.all([
-          rpcSrv.getTransaction(rejectTx),
-          exitTx ? rpcSrv.getTransaction(exitTx) : Promise.resolve(null),
-        ]);
+        const trojanBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_trojan.wasm"));
+        const liveProbe = await runLiveTestnetProbe(trojanBuf, { includeOwnerExit: true });
+        const ownerExitTx = liveProbe.txs.ownerExit || "";
+        const ownerExitUrl = liveProbe.explorerLinks.ownerExit || "";
         const body: TryOneMinuteResponse = {
           ok: true,
-          builtInTestWallet: kp.publicKey(),
-          friendbotFunded: fb.ok,
-          trojanRejectedTx: rejectTx,
-          trojanRejectedStatus: r1.status,
-          ownerExitDuringTimelockTx: exitTx,
-          ownerExitStatus: r2?.status ?? null,
+          live: true,
+          network: liveProbe.network,
+          elapsedMs: Date.now() - startedAt,
+          fundingSource: liveProbe.fundingSource,
+          builtInTestWallet: liveProbe.actorPublicKey,
+          friendbotFunded: liveProbe.fundingSource === "friendbot",
+          disposableManagers: liveProbe.disposableManagers,
+          prodVaultId: liveProbe.prodVaultId || "",
+          trojanRejectedTx: liveProbe.txs.multiProbe,
+          trojanRejectedStatus: liveProbe.multiActorResult.passed
+            ? "PASSED_UNEXPECTEDLY"
+            : `REJECTED_CODE_${liveProbe.multiActorResult.failureCode}`,
+          ownerExitDuringTimelockTx: ownerExitTx,
+          ownerExitStatus: ownerExitTx ? "SUCCESS" : "NOT_RUN",
+          naiveResult: liveProbe.naiveResult,
+          multiActorResult: liveProbe.multiActorResult,
+          txs: {
+            uploadCandidate: liveProbe.txs.uploadCandidate,
+            naiveStage: liveProbe.txs.naiveStage,
+            naiveProbe: liveProbe.txs.naiveProbe,
+            multiStage: liveProbe.txs.multiStage,
+            multiProbe: liveProbe.txs.multiProbe,
+            ownerExit: ownerExitTx,
+          },
+          explorerLinks: {
+            uploadCandidate: liveProbe.explorerLinks.uploadCandidate,
+            naiveProbe: liveProbe.explorerLinks.naiveProbe,
+            multiProbe: liveProbe.explorerLinks.multiProbe,
+            ownerExit: ownerExitUrl,
+          },
         };
         sendJson(res, 200, body);
       } catch (e: unknown) {
+        const status = e instanceof HttpError ? e.statusCode : 502;
         const err: ApiErrorResponse = { ok: false, error: e instanceof Error ? e.message : String(e) };
-        sendJson(res, 502, err);
+        sendJson(res, status, err);
       } finally {
         tryOneMinuteInFlight = false;
       }

@@ -13,21 +13,25 @@ export interface CanaryProbeOutcome {
 export interface LiveProbeDetails {
   network: string;
   fundingSource: "prefunded_reserve" | "friendbot";
+  actorPublicKey: string;
   disposableManagers: {
     naive: string;
     multiActor: string;
   };
+  prodVaultId?: string;
   txs: {
     uploadCandidate: string;
     naiveStage: string;
     naiveProbe: string;
     multiStage: string;
     multiProbe: string;
+    ownerExit?: string;
   };
   explorerLinks: {
     uploadCandidate: string;
     naiveProbe: string;
     multiProbe: string;
+    ownerExit?: string;
   };
   naiveResult: CanaryProbeOutcome;
   multiActorResult: CanaryProbeOutcome;
@@ -92,12 +96,37 @@ export interface ProofHistoryResponse {
 
 export interface TryOneMinuteResponse {
   ok: true;
+  live: true;
+  network: string;
+  elapsedMs: number;
+  fundingSource: "prefunded_reserve" | "friendbot";
   builtInTestWallet: string;
   friendbotFunded: boolean;
+  disposableManagers: {
+    naive: string;
+    multiActor: string;
+  };
+  prodVaultId: string;
   trojanRejectedTx: string;
   trojanRejectedStatus: string;
-  ownerExitDuringTimelockTx: string | null;
-  ownerExitStatus: string | null;
+  ownerExitDuringTimelockTx: string;
+  ownerExitStatus: string;
+  naiveResult: CanaryProbeOutcome;
+  multiActorResult: CanaryProbeOutcome;
+  txs: {
+    uploadCandidate: string;
+    naiveStage: string;
+    naiveProbe: string;
+    multiStage: string;
+    multiProbe: string;
+    ownerExit: string;
+  };
+  explorerLinks: {
+    uploadCandidate: string;
+    naiveProbe: string;
+    multiProbe: string;
+    ownerExit: string;
+  };
 }
 
 export interface ApiErrorResponse {
