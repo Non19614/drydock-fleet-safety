@@ -3,6 +3,8 @@ export interface HealthResponse {
   queueDepth: number;
   activeProbes: number;
   fundingMode: "prefunded_reserve" | "friendbot_with_backoff";
+  estimatedLiveCheckXlm: number;
+  estimatedWalletDemoXlm: number;
 }
 
 export interface CanaryProbeOutcome {
@@ -52,6 +54,7 @@ export interface ProbeJob {
   status: "running" | "done" | "failed";
   elapsedMs: number;
   steps: TryOneMinuteStep[];
+  totalFeesXlm?: number;
   result?: ProbeResponse;
   error?: string;
 }
@@ -133,6 +136,7 @@ export interface TryOneMinuteJob {
   queuePosition?: number;
   elapsedMs: number;
   steps: TryOneMinuteStep[];
+  totalFeesXlm?: number;
   result?: TryOneMinuteResponse;
   error?: string;
 }
@@ -214,6 +218,7 @@ export interface WalletDemoJob {
   queuePosition?: number;
   elapsedMs: number;
   steps: WalletDemoStep[];
+  totalFeesXlm?: number;
   session?: WalletDemoSession;
   error?: string;
 }

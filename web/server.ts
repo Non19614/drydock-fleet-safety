@@ -85,8 +85,136 @@ const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
 const RESERVE_DAILY_JOB_CAP = Number(process.env.RESERVE_DAILY_JOB_CAP || 40);
 const MAX_CONCURRENT_HEAVY_JOBS = Number(process.env.MAX_CONCURRENT_HEAVY_JOBS || 2);
 const MAX_HEAVY_QUEUE_DEPTH = Number(process.env.MAX_HEAVY_QUEUE_DEPTH || 5);
-export const MAX_TX_FEE_STROOPS = Number(process.env.MAX_TX_FEE_STROOPS || 50_000_000); // 5 XLM max per Soroban tx
+export const MAX_TX_FEE_CEILING_STROOPS = Number(
+  process.env.MAX_TX_FEE_CEILING_STROOPS || 1_500_000_000
+); // 150 XLM hard ceiling per Soroban tx
 export const TESTNET_BUSY_MESSAGE = "Testnet is busy, try again in a few minutes";
+
+type StepFeeType =
+  | "upload_vault"
+  | "upload_mgr"
+  | "upload_candidate"
+  | "deploy_mgr"
+  | "boot_naive"
+  | "boot_multi"
+  | "stage"
+  | "probe_naive"
+  | "probe_multi_actor"
+  | "deploy_prod_vault"
+  | "owner_deposit"
+  | "owner_exit";
+
+// Seeded from live Testnet RPC getTransaction measurements (stroops charged).
+const STEP_FEE_SAMPLES: Record<StepFeeType, number[]> = {
+  upload_vault: [63_336, 63_893],
+  upload_mgr: [249_468],
+  upload_candidate: [71_044],
+  deploy_mgr: [874_542_245, 874_542_245, 874_542_245],
+  boot_naive: [478_788_282],
+  boot_multi: [146_683_950, 146_684_156],
+  stage: [5_941, 5_941, 5_941, 5_941],
+  probe_naive: [440_043_056],
+  probe_multi_actor: [715_416_438],
+  deploy_prod_vault: [120_393_233, 120_393_233],
+  owner_deposit: [383_309_185],
+  owner_exit: [9_629, 9_628],
+};
+
+const BASELINE_DEPLOY_MGR_SIM_FEE = 1_005_726_219; // stroops simulated at 87.45 XLM charged
+let lastObservedRentScale = 1.0;
+
+function medianStroops(stepType: StepFeeType): number {
+  const arr = [...STEP_FEE_SAMPLES[stepType]].sort((a, b) => a - b);
+  if (arr.length === 0) return 0;
+  const mid = Math.floor(arr.length / 2);
+  return arr.length % 2 === 1 ? arr[mid]! : Math.round((arr[mid - 1]! + arr[mid]!) / 2);
+}
+
+function recordMeasuredStepFee(stepType: StepFeeType, feeStroops: number): void {
+  if (!Number.isFinite(feeStroops) || feeStroops <= 0) return;
+  const arr = STEP_FEE_SAMPLES[stepType];
+  arr.push(Math.round(feeStroops));
+  if (arr.length > 21) arr.shift();
+}
+
+export function stepFeeCapStroops(stepType: StepFeeType): number {
+  const med = medianStroops(stepType);
+  return Math.min(Math.round(med * 3), MAX_TX_FEE_CEILING_STROOPS);
+}
+
+function inferStepFeeType(label: string): StepFeeType {
+  if (label === "upload_mgr" || label.includes("fleet_manager")) return "upload_mgr";
+  if (label === "upload_candidate") return "upload_candidate";
+  if (label.startsWith("upload_")) return "upload_vault";
+  if (label.includes("deploy_naive_mgr") || label.includes("deploy_multi_mgr") || label.includes("deploy_mgr")) {
+    return "deploy_mgr";
+  }
+  if (label.includes("boot_naive")) return "boot_naive";
+  if (label.includes("boot_multi") || label.includes("bootstrap_canary")) return "boot_multi";
+  if (label.includes("stage")) return "stage";
+  if (label.includes("probe_naive")) return "probe_naive";
+  if (label.includes("probe_multi") || label.includes("probe_v2_good")) return "probe_multi_actor";
+  if (label.includes("deploy_prod_vault") || label.includes("deploy_vault")) return "deploy_prod_vault";
+  if (label.includes("owner_deposit")) return "owner_deposit";
+  if (label.includes("owner_exit")) return "owner_exit";
+  return "deploy_mgr";
+}
+
+function computeEstimatedJobCosts(rentScale: number): {
+  liveCheckAdminFeeXlm: number;
+  liveCheckAliceFeeXlm: number;
+  liveCheckTotalFeeXlm: number;
+  liveCheckAdminFundXlm: number;
+  liveCheckAliceFundXlm: number;
+  probeAdminFundXlm: number;
+  probeAliceFundXlm: number;
+  walletDemoFeeXlm: number;
+  walletDemoAdminFundXlm: number;
+} {
+  const s = Math.max(0.001, rentScale);
+  const m = (t: StepFeeType): number => medianStroops(t) / 1e7;
+
+  // Non-rent compute steps stay unscaled; rent-dominated steps scale with live rentScale.
+  const uploadsTry = m("upload_vault") * 2 + m("upload_mgr") + m("upload_candidate");
+  const uploadsProbe = m("upload_vault") + m("upload_mgr") + m("upload_candidate");
+  const stagesTry = m("stage") * 3;
+  const stagesProbe = m("stage") * 2;
+
+  const adminRentTry =
+    (m("deploy_mgr") * 2 + m("boot_naive") + m("boot_multi") + m("probe_naive") + m("deploy_prod_vault")) * s;
+  const adminRentProbe =
+    (m("deploy_mgr") * 2 + m("boot_naive") + m("boot_multi") + m("probe_naive")) * s;
+
+  const aliceRentTry = (m("probe_multi_actor") * 2 + m("owner_deposit") + m("owner_exit")) * s;
+  const aliceRentProbe = m("probe_multi_actor") * s;
+
+  const walletDemoRent = (m("deploy_mgr") + m("boot_multi") + m("deploy_prod_vault")) * s;
+  const walletDemoFeeXlm = Number((walletDemoRent + m("stage")).toFixed(4));
+
+  const liveCheckAdminFeeXlm = Number((uploadsTry + stagesTry + adminRentTry).toFixed(4));
+  const liveCheckAliceFeeXlm = Number(aliceRentTry.toFixed(4));
+  const liveCheckTotalFeeXlm = Number((liveCheckAdminFeeXlm + liveCheckAliceFeeXlm).toFixed(4));
+
+  // Add working deposit balances + 2 XLM base account reserve, then +30% safety margin.
+  // Simulation maxFee is ~1.15x actual feeCharged, so 1.30x of expected fee covers both maxFee and variance.
+  const liveCheckAdminFundXlm = Math.ceil((liveCheckAdminFeeXlm + 1 + 2) * 1.3);
+  const liveCheckAliceFundXlm = Math.ceil((liveCheckAliceFeeXlm + 7 + 2) * 1.3);
+  const probeAdminFundXlm = Math.ceil((uploadsProbe + stagesProbe + adminRentProbe + 1 + 2) * 1.3);
+  const probeAliceFundXlm = Math.ceil((aliceRentProbe + 5.5 + 2) * 1.3);
+  const walletDemoAdminFundXlm = Math.ceil((walletDemoFeeXlm + 2) * 1.3);
+
+  return {
+    liveCheckAdminFeeXlm,
+    liveCheckAliceFeeXlm,
+    liveCheckTotalFeeXlm,
+    liveCheckAdminFundXlm,
+    liveCheckAliceFundXlm,
+    probeAdminFundXlm,
+    probeAliceFundXlm,
+    walletDemoFeeXlm,
+    walletDemoAdminFundXlm,
+  };
+}
 
 function formatError(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -306,6 +434,7 @@ interface StoredTryOneMinuteJob {
   status: "queued" | "running" | "done" | "failed";
   queuePosition?: number;
   steps: TryOneMinuteStep[];
+  totalFeesXlm?: number;
   result?: TryOneMinuteResponse;
   error?: string;
 }
@@ -325,6 +454,7 @@ interface StoredWalletDemoJob {
   status: "queued" | "running" | "done" | "failed";
   queuePosition?: number;
   steps: WalletDemoStep[];
+  totalFeesXlm?: number;
   session?: WalletDemoSession;
   adminKeypair?: StellarSdk.Keypair;
   candidateWasmHash?: Buffer;
@@ -368,6 +498,7 @@ interface StoredProbeJob {
   finishedAt?: number;
   status: "running" | "done" | "failed";
   steps: TryOneMinuteStep[];
+  totalFeesXlm?: number;
   result?: ProbeResponse;
   error?: string;
 }
@@ -445,10 +576,17 @@ interface SendOpResult {
   retval: unknown;
 }
 
-async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.Operation): Promise<SendOpResult> {
+async function sendOp(
+  label: string,
+  kp: StellarSdk.Keypair,
+  op: StellarSdk.xdr.Operation,
+  feeAccumulator?: { totalStroops: number }
+): Promise<SendOpResult> {
+  const stepType = inferStepFeeType(label);
+  const capStroops = stepFeeCapStroops(stepType);
   let tx = new TransactionBuilder(await serverRpc.getAccount(kp.publicKey()), {
     networkPassphrase: NET,
-    fee: "200000",
+    fee: "1000",
   })
     .addOperation(op)
     .setTimeout(120)
@@ -463,11 +601,11 @@ async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.
   tx = rpc.assembleTransaction(tx, sim).build();
   const assembledFee = Number(tx.fee);
   if (
-    (Number.isFinite(minResourceFee) && minResourceFee > MAX_TX_FEE_STROOPS) ||
-    (Number.isFinite(assembledFee) && assembledFee > MAX_TX_FEE_STROOPS)
+    (Number.isFinite(minResourceFee) && minResourceFee > capStroops) ||
+    (Number.isFinite(assembledFee) && assembledFee > capStroops)
   ) {
     console.warn(
-      `[fee-guard] ${label} blocked: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${MAX_TX_FEE_STROOPS} stroops`
+      `[fee-guard] ${label} (${stepType}) blocked: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${capStroops} ceiling=${MAX_TX_FEE_CEILING_STROOPS} stroops`
     );
     throw new HttpError(TESTNET_BUSY_MESSAGE, 503);
   }
@@ -483,8 +621,15 @@ async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.
     const g = await serverRpc.getTransaction(sent.hash);
     if (g.status === "NOT_FOUND") continue;
     if (g.status !== "SUCCESS") throw new Error(`${label} status=${g.status}`);
-    const feeRaw = (g.resultXdr as unknown as { feeCharged?: () => unknown } | undefined)?.feeCharged;
-    const feeCharged = typeof feeRaw === "function" ? Number(feeRaw.call(g.resultXdr)) : 0;
+    const rx = g.resultXdr as unknown as { feeCharged?: unknown } | undefined;
+    const feeCharged =
+      typeof rx?.feeCharged === "function"
+        ? Number((rx.feeCharged as () => unknown)())
+        : Number(rx?.feeCharged ?? 0);
+    if (Number.isFinite(feeCharged) && feeCharged > 0) {
+      recordMeasuredStepFee(stepType, feeCharged);
+      if (feeAccumulator) feeAccumulator.totalStroops += feeCharged;
+    }
     return {
       hash: sent.hash,
       explorerUrl: EXPLORER + sent.hash,
@@ -511,16 +656,13 @@ async function fundWithBackoff(pubKey: string, maxRetries = 4): Promise<void> {
   }
 }
 
-const RESERVE_ADMIN_XLM = "600";
-const RESERVE_ALICE_XLM = "150";
-
 /**
  * Read-only preflight check before draining XLM from the reserve account:
  * simulates a representative contract-create write (never signed, never submitted, 0 XLM spent)
- * using the reserve account as source and aborts with TESTNET_BUSY_MESSAGE if Testnet write fees
- * exceed MAX_TX_FEE_STROOPS.
+ * using the reserve account as source, checks it against stepFeeCapStroops("deploy_mgr") and
+ * MAX_TX_FEE_CEILING_STROOPS, and returns the live rent scale factor for dynamic reserve funding.
  */
-async function assertTestnetWriteFeeWithinCap(sourcePub: string): Promise<void> {
+async function preflightEstimateRentScale(sourcePub: string): Promise<number> {
   const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
   const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
   const wV1 = crypto.createHash("sha256").update(v1Buf).digest();
@@ -529,7 +671,7 @@ async function assertTestnetWriteFeeWithinCap(sourcePub: string): Promise<void> 
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
   const acct = await serverRpc.getAccount(sourcePub);
-  const probeTx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "200000" })
+  const probeTx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "1000" })
     .addOperation(
       Operation.createCustomContract({
         address: new Address(sourcePub),
@@ -554,36 +696,49 @@ async function assertTestnetWriteFeeWithinCap(sourcePub: string): Promise<void> 
   const sim = await serverRpc.simulateTransaction(probeTx);
   if ("error" in sim && sim.error) {
     // If WASM is not currently on-ledger, skip preflight and let sendOp enforce per-tx cap.
-    return;
+    return lastObservedRentScale;
   }
   const minResourceFee = Number(
     "minResourceFee" in sim && sim.minResourceFee !== undefined ? sim.minResourceFee : 0
   );
   const assembled = rpc.assembleTransaction(probeTx, sim).build();
   const assembledFee = Number(assembled.fee);
+  const capStroops = stepFeeCapStroops("deploy_mgr");
   if (
-    (Number.isFinite(minResourceFee) && minResourceFee > MAX_TX_FEE_STROOPS) ||
-    (Number.isFinite(assembledFee) && assembledFee > MAX_TX_FEE_STROOPS)
+    (Number.isFinite(minResourceFee) && minResourceFee > capStroops) ||
+    (Number.isFinite(assembledFee) && assembledFee > capStroops)
   ) {
     console.warn(
-      `[fee-guard] preflight blocked before reserve funding: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${MAX_TX_FEE_STROOPS} stroops`
+      `[fee-guard] preflight blocked before reserve funding: minResourceFee=${minResourceFee} assembledFee=${assembledFee} cap=${capStroops} ceiling=${MAX_TX_FEE_CEILING_STROOPS} stroops`
     );
     throw new HttpError(TESTNET_BUSY_MESSAGE, 503);
   }
+  if (Number.isFinite(minResourceFee) && minResourceFee > 0) {
+    lastObservedRentScale = minResourceFee / BASELINE_DEPLOY_MGR_SIM_FEE;
+  }
+  return lastObservedRentScale;
 }
 
-async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefunded_reserve" | "friendbot"> {
+async function fundAccounts(
+  adminPub: string,
+  alicePub: string,
+  includeOwnerExit: boolean,
+  feeAccumulator?: { totalStroops: number }
+): Promise<{ fundingSource: "prefunded_reserve" | "friendbot"; adminXlm: number; aliceXlm: number }> {
   if (RESERVE_SECRET_KEY) {
     const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
-    // Check live Testnet write fee BEFORE consuming daily cap or transferring reserve XLM.
-    await assertTestnetWriteFeeWithinCap(reserve.publicKey());
+    // Check live Testnet write fee & estimate dynamic funding BEFORE consuming daily cap or transferring XLM.
+    const rentScale = await preflightEstimateRentScale(reserve.publicKey());
+    const est = computeEstimatedJobCosts(rentScale);
+    const adminXlm = includeOwnerExit ? est.liveCheckAdminFundXlm : est.probeAdminFundXlm;
+    const aliceXlm = includeOwnerExit ? est.liveCheckAliceFundXlm : est.probeAliceFundXlm;
     // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
     consumeReserveBudget();
     try {
       const acct = await serverRpc.getAccount(reserve.publicKey());
       const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
-        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: RESERVE_ADMIN_XLM }))
-        .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: RESERVE_ALICE_XLM }))
+        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: String(adminXlm) }))
+        .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: String(aliceXlm) }))
         .setTimeout(60)
         .build();
       tx.sign(reserve);
@@ -592,7 +747,12 @@ async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefun
         for (let i = 0; i < 30; i++) {
           await sleep(1200);
           const g = await serverRpc.getTransaction(sent.hash);
-          if (g.status === "SUCCESS") return "prefunded_reserve";
+          if (g.status === "SUCCESS") {
+            const rx = g.resultXdr as unknown as { feeCharged?: unknown } | undefined;
+            const fc = typeof rx?.feeCharged === "function" ? Number((rx.feeCharged as () => unknown)()) : Number(rx?.feeCharged ?? 0);
+            if (feeAccumulator && Number.isFinite(fc) && fc > 0) feeAccumulator.totalStroops += fc;
+            return { fundingSource: "prefunded_reserve", adminXlm, aliceXlm };
+          }
           if (g.status === "FAILED") break;
         }
       }
@@ -603,7 +763,7 @@ async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefun
   await fundWithBackoff(adminPub);
   await fundWithBackoff(alicePub);
   await sleep(4000);
-  return "friendbot";
+  return { fundingSource: "friendbot", adminXlm: 10_000, aliceXlm: 10_000 };
 }
 
 async function waitForAccountReady(pubKey: string): Promise<void> {
@@ -618,17 +778,22 @@ async function waitForAccountReady(pubKey: string): Promise<void> {
   await serverRpc.getAccount(pubKey);
 }
 
-async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | "friendbot"> {
+async function fundSingleAdmin(
+  adminPub: string,
+  feeAccumulator?: { totalStroops: number }
+): Promise<{ fundingSource: "prefunded_reserve" | "friendbot"; adminXlm: number }> {
   if (RESERVE_SECRET_KEY) {
     const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
-    // Check live Testnet write fee BEFORE consuming daily cap or transferring reserve XLM.
-    await assertTestnetWriteFeeWithinCap(reserve.publicKey());
+    // Check live Testnet write fee & estimate dynamic funding BEFORE consuming daily cap or transferring XLM.
+    const rentScale = await preflightEstimateRentScale(reserve.publicKey());
+    const est = computeEstimatedJobCosts(rentScale);
+    const adminXlm = est.walletDemoAdminFundXlm;
     // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
     consumeReserveBudget();
     try {
       const acct = await serverRpc.getAccount(reserve.publicKey());
       const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
-        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "200" }))
+        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: String(adminXlm) }))
         .setTimeout(60)
         .build();
       tx.sign(reserve);
@@ -637,7 +802,12 @@ async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | 
         for (let i = 0; i < 30; i++) {
           await sleep(1000);
           const g = await serverRpc.getTransaction(sent.hash);
-          if (g.status === "SUCCESS") return "prefunded_reserve";
+          if (g.status === "SUCCESS") {
+            const rx = g.resultXdr as unknown as { feeCharged?: unknown } | undefined;
+            const fc = typeof rx?.feeCharged === "function" ? Number((rx.feeCharged as () => unknown)()) : Number(rx?.feeCharged ?? 0);
+            if (feeAccumulator && Number.isFinite(fc) && fc > 0) feeAccumulator.totalStroops += fc;
+            return { fundingSource: "prefunded_reserve", adminXlm };
+          }
           if (g.status === "FAILED") break;
         }
       }
@@ -647,13 +817,14 @@ async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | 
   }
   await fundWithBackoff(adminPub);
   await waitForAccountReady(adminPub);
-  return "friendbot";
+  return { fundingSource: "friendbot", adminXlm: 10_000 };
 }
 
 async function ensureWasmUploaded(
   relPath: string,
   admin: StellarSdk.Keypair,
-  forceReupload = false
+  forceReupload = false,
+  feeAccumulator?: { totalStroops: number }
 ): Promise<Buffer> {
   if (!forceReupload) {
     const cached = wasmHashCache.get(relPath);
@@ -675,7 +846,12 @@ async function ensureWasmUploaded(
       // Proceed to upload if ledger-entry check fails
     }
   }
-  const up = await sendOp(`upload_${path.basename(relPath)}`, admin, Operation.uploadContractWasm({ wasm: wasmBuf }));
+  const up = await sendOp(
+    `upload_${path.basename(relPath)}`,
+    admin,
+    Operation.uploadContractWasm({ wasm: wasmBuf }),
+    feeAccumulator
+  );
   const uploadedHash = Buffer.from(up.retval as Uint8Array);
   wasmHashCache.set(relPath, uploadedHash);
   return uploadedHash;
@@ -691,16 +867,17 @@ type WalletDemoStepCallback = (
 async function runWalletDemoSetup(
   admin: StellarSdk.Keypair,
   onStep: WalletDemoStepCallback
-): Promise<{ session: WalletDemoSession; candidateWasmHash: Buffer }> {
+): Promise<{ session: WalletDemoSession; candidateWasmHash: Buffer; totalFeesXlm: number }> {
   const dummyPqPk = Buffer.alloc(1312, 7);
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
+  const feeAcc = { totalStroops: 0 };
 
   // Step 1: fund only a fresh admin (NEVER the visitor)
   let t0 = Date.now();
   onStep("fund", "running");
   try {
-    await fundSingleAdmin(admin.publicKey());
+    await fundSingleAdmin(admin.publicKey(), feeAcc);
     onStep("fund", "done", undefined, Date.now() - t0);
   } catch (e) {
     onStep("fund", "failed", undefined, Date.now() - t0);
@@ -715,8 +892,8 @@ async function runWalletDemoSetup(
   let mgr: StellarSdk.Contract;
   try {
     const deployWithCache = async (forceReupload: boolean): Promise<SendOpResult> => {
-      const wV1 = await ensureWasmUploaded("wasm/vault_v1.wasm", admin, forceReupload);
-      const wMgr = await ensureWasmUploaded("wasm/fleet_manager.wasm", admin, forceReupload);
+      const wV1 = await ensureWasmUploaded("wasm/vault_v1.wasm", admin, forceReupload, feeAcc);
+      const wMgr = await ensureWasmUploaded("wasm/fleet_manager.wasm", admin, forceReupload, feeAcc);
       return sendOp(
         "wallet_demo_deploy_mgr",
         admin,
@@ -736,12 +913,14 @@ async function runWalletDemoSetup(
             scBytes(dummyRepoHash),
             scBool(false),
           ],
-        })
+        }),
+        feeAcc
       );
     };
     try {
       depMgr = await deployWithCache(false);
-    } catch {
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
       wasmHashCache.delete("wasm/vault_v1.wasm");
       wasmHashCache.delete("wasm/fleet_manager.wasm");
       depMgr = await deployWithCache(true);
@@ -751,7 +930,8 @@ async function runWalletDemoSetup(
     await sendOp(
       "wallet_demo_bootstrap_canary",
       admin,
-      mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+      mgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0)),
+      feeAcc
     );
     onStep("deploy", "done", depMgr.hash, Date.now() - t0);
   } catch (e) {
@@ -768,7 +948,8 @@ async function runWalletDemoSetup(
     depVault = await sendOp(
       "wallet_demo_deploy_vault",
       admin,
-      mgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
+      mgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))])),
+      feeAcc
     );
     const deployedList = depVault.retval as string[];
     vaultId = String(deployedList[0] || "");
@@ -785,15 +966,16 @@ async function runWalletDemoSetup(
   let wV2Good: Buffer;
   try {
     const stageWithCache = async (forceReupload: boolean): Promise<{ res: SendOpResult; hash: Buffer }> => {
-      const h = await ensureWasmUploaded("wasm/vault_v2_good.wasm", admin, forceReupload);
-      const res = await sendOp("wallet_demo_stage_v2_good", admin, mgr.call("stage_canary", scBytes(h)));
+      const h = await ensureWasmUploaded("wasm/vault_v2_good.wasm", admin, forceReupload, feeAcc);
+      const res = await sendOp("wallet_demo_stage_v2_good", admin, mgr.call("stage_canary", scBytes(h)), feeAcc);
       return { res, hash: h };
     };
     try {
       const r = await stageWithCache(false);
       stageRes = r.res;
       wV2Good = r.hash;
-    } catch {
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
       wasmHashCache.delete("wasm/vault_v2_good.wasm");
       const r = await stageWithCache(true);
       stageRes = r.res;
@@ -820,6 +1002,7 @@ async function runWalletDemoSetup(
       },
     },
     candidateWasmHash: wV2Good,
+    totalFeesXlm: Number((feeAcc.totalStroops / 1e7).toFixed(7)),
   };
 }
 
@@ -833,20 +1016,27 @@ export type StepProgressCallback = (
 export async function runLiveTestnetProbe(
   candidateWasmBuf: Buffer,
   options: { includeOwnerExit?: boolean; onStep?: StepProgressCallback } = {}
-): Promise<LiveProbeDetails> {
+): Promise<LiveProbeDetails & { totalFeesXlm: number }> {
   const step = options.onStep ?? (() => undefined);
   const admin = Keypair.random();
   const alice = Keypair.random();
   const dummyPqPk = Buffer.alloc(1312, 7);
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
+  const feeAcc = { totalStroops: 0 };
 
   // Step 1: fund
   let t0 = Date.now();
   step("fund", "running");
   let fundingSource: "prefunded_reserve" | "friendbot";
   try {
-    fundingSource = await fundAccounts(admin.publicKey(), alice.publicKey());
+    const funded = await fundAccounts(
+      admin.publicKey(),
+      alice.publicKey(),
+      Boolean(options.includeOwnerExit),
+      feeAcc
+    );
+    fundingSource = funded.fundingSource;
     step("fund", "done", undefined, Date.now() - t0);
   } catch (e) {
     step("fund", "failed", undefined, Date.now() - t0);
@@ -863,12 +1053,12 @@ export async function runLiveTestnetProbe(
   try {
     const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
     const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
-    upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }));
-    upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }));
-    upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }));
+    upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }), feeAcc);
+    upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }), feeAcc);
+    upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }), feeAcc);
     if (options.includeOwnerExit) {
       const v2GoodBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_good.wasm"));
-      upV2Good = await sendOp("upload_v2_good", admin, Operation.uploadContractWasm({ wasm: v2GoodBuf }));
+      upV2Good = await sendOp("upload_v2_good", admin, Operation.uploadContractWasm({ wasm: v2GoodBuf }), feeAcc);
     }
     step("upload", "done", upCand.hash, Date.now() - t0);
   } catch (e) {
@@ -911,7 +1101,8 @@ export async function runLiveTestnetProbe(
             scBytes(dummyRepoHash),
             scBool(false),
           ],
-        })
+        }),
+        feeAcc
       );
 
     depNaive = await deployMgr("deploy_naive_mgr", 0);
@@ -924,12 +1115,14 @@ export async function runLiveTestnetProbe(
     await sendOp(
       "boot_naive",
       admin,
-      naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0))
+      naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0)),
+      feeAcc
     );
     await sendOp(
       "boot_multi",
       admin,
-      multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+      multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0)),
+      feeAcc
     );
     step("deploy", "done", depMulti.hash, Date.now() - t0);
   } catch (e) {
@@ -943,8 +1136,8 @@ export async function runLiveTestnetProbe(
   let naiveStage: SendOpResult;
   let naiveProbe: SendOpResult;
   try {
-    naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)));
-    naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"));
+    naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)), feeAcc);
+    naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"), feeAcc);
     step("naive", "done", naiveProbe.hash, Date.now() - t0);
   } catch (e) {
     step("naive", "failed", undefined, Date.now() - t0);
@@ -957,11 +1150,12 @@ export async function runLiveTestnetProbe(
   let multiStage: SendOpResult;
   let multiProbe: SendOpResult;
   try {
-    multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)));
+    multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)), feeAcc);
     multiProbe = await sendOp(
       "probe_multi_actor",
       alice,
-      multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
+      multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000)),
+      feeAcc
     );
     step("multi", "done", multiProbe.hash, Date.now() - t0);
   } catch (e) {
@@ -980,7 +1174,8 @@ export async function runLiveTestnetProbe(
       const depProd = await sendOp(
         "deploy_prod_vault",
         admin,
-        multiMgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
+        multiMgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))])),
+        feeAcc
       );
       const deployedList = depProd.retval as string[];
       prodVaultId = String(deployedList[0] || "");
@@ -988,20 +1183,23 @@ export async function runLiveTestnetProbe(
       await sendOp(
         "owner_deposit_v1",
         alice,
-        prodVault.call("deposit", scAddr(alice.publicKey()), scI128(25_000_000))
+        prodVault.call("deposit", scAddr(alice.publicKey()), scI128(25_000_000)),
+        feeAcc
       );
       // Arm a real PendingPromotion with 60s timelock (same sequence as s1-exit-proof.json)
-      await sendOp("stage_v2_good_timelock", admin, multiMgr.call("stage_canary", scBytes(wV2Good)));
+      await sendOp("stage_v2_good_timelock", admin, multiMgr.call("stage_canary", scBytes(wV2Good)), feeAcc);
       await sendOp(
         "probe_v2_good_arm_timelock",
         alice,
-        multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(20_000_000), scI128(25_000_000))
+        multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(20_000_000), scI128(25_000_000)),
+        feeAcc
       );
       // Owner withdraws full 2.5 XLM under v1 while PendingPromotion is active in the 60s timelock
       ownerExit = await sendOp(
         "owner_exit_during_timelock",
         alice,
-        prodVault.call("withdraw", scAddr(alice.publicKey()), scI128(25_000_000))
+        prodVault.call("withdraw", scAddr(alice.publicKey()), scI128(25_000_000)),
+        feeAcc
       );
       step("exit", "done", ownerExit.hash, Date.now() - t0);
     } catch (e) {
@@ -1041,6 +1239,7 @@ export async function runLiveTestnetProbe(
       passed: Boolean(multiRet.passed),
       failureCode: Number(multiRet.failure_code ?? 0),
     },
+    totalFeesXlm: Number((feeAcc.totalStroops / 1e7).toFixed(7)),
   };
 }
 
@@ -1108,11 +1307,14 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
 
   const reqUrl = req.url || "/";
   if (req.method === "GET" && reqUrl === "/api/health") {
+    const est = computeEstimatedJobCosts(lastObservedRentScale);
     const body: HealthResponse = {
       ok: true,
       queueDepth: probeQueue.length,
       activeProbes,
       fundingMode: RESERVE_SECRET_KEY ? "prefunded_reserve" : "friendbot_with_backoff",
+      estimatedLiveCheckXlm: est.liveCheckTotalFeeXlm,
+      estimatedWalletDemoXlm: est.walletDemoFeeXlm,
     };
     sendJson(res, 200, body);
     return;
@@ -1222,7 +1424,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           job.status = "running";
           delete job.queuePosition;
           try {
-            const { session, candidateWasmHash } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
+            const { session, candidateWasmHash, totalFeesXlm } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
               const target = job.steps.find((s) => s.id === id);
               if (!target) return;
               target.status = status;
@@ -1230,6 +1432,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
               if (ms !== undefined) target.ms = ms;
             });
             job.finishedAt = Date.now();
+            job.totalFeesXlm = totalFeesXlm;
             job.session = session;
             job.candidateWasmHash = candidateWasmHash;
             job.status = "done";
@@ -1323,6 +1526,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       ...(job.status === "queued" && job.queuePosition !== undefined ? { queuePosition: job.queuePosition } : {}),
       elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
       steps: job.steps,
+      ...(job.totalFeesXlm !== undefined ? { totalFeesXlm: job.totalFeesXlm } : {}),
       ...(job.session ? { session: job.session } : {}),
       ...(job.error ? { error: job.error } : {}),
     };
@@ -1345,6 +1549,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       ...(job.status === "queued" && job.queuePosition !== undefined ? { queuePosition: job.queuePosition } : {}),
       elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
       steps: job.steps,
+      ...(job.totalFeesXlm !== undefined ? { totalFeesXlm: job.totalFeesXlm } : {}),
       ...(job.result ? { result: job.result } : {}),
       ...(job.error ? { error: job.error } : {}),
     };
@@ -1410,6 +1615,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           const ownerExitTx = liveProbe.txs.ownerExit || "";
           const ownerExitUrl = liveProbe.explorerLinks.ownerExit || "";
           job.finishedAt = Date.now();
+          job.totalFeesXlm = liveProbe.totalFeesXlm;
           job.result = {
             ok: true,
             live: true,
@@ -1476,6 +1682,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       status: job.status,
       elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
       steps: job.steps,
+      ...(job.totalFeesXlm !== undefined ? { totalFeesXlm: job.totalFeesXlm } : {}),
       ...(job.result ? { result: job.result } : {}),
       ...(job.error ? { error: job.error } : {}),
     };
@@ -1587,6 +1794,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           stats.recent = stats.recent.slice(0, 10);
 
           job.finishedAt = Date.now();
+          job.totalFeesXlm = liveProbe.totalFeesXlm;
           job.result = entry;
           job.status = "done";
         } catch (e: unknown) {
