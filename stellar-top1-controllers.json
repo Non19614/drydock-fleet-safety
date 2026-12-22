@@ -1,0 +1,1374 @@
+{
+  "checkedAt": "2026-12-22T04:40:56.728Z",
+  "network": "Stellar Mainnet (read-only public RPC + Horizon)",
+  "targetHash": "07097f83dae3b746db7dba3263d9cc334efb88a9a7d5450fb96ca19f33d284b0",
+  "totalInstancesInHubble": 140526,
+  "sampledInstances": 50,
+  "uniqueControllerContractsFound": 9,
+  "controllers": [
+    {
+      "controllerContractId": "CCZAIBNEC3RTD4P6IIAGSCPEIKTW7YXNIW3DNBBLL5R5MHI4MVIQBZWE",
+      "referencedBySampledInstances": 42,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "wasmBytes": 6120,
+        "sha256": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "exports": [
+          "_",
+          "__constructor",
+          "accept_ownership",
+          "add_coordinator",
+          "get_admin",
+          "get_owner",
+          "is_access_collateral_paused",
+          "is_active_coordinator",
+          "pause_access_collateral",
+          "remove_coordinator",
+          "renounce_ownership",
+          "transfer_ownership",
+          "unpause_access_collateral",
+          "upgrade"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_admin",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "AccessCollateralPaused"
+                }
+              ]
+            },
+            "val": {
+              "bool": false
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": []
+    },
+    {
+      "controllerContractId": "CCG5EWFY2KCWWYYEIUMIRG6WSAQFLDR5QE5FMCWY25N36XA5GYTCPQWR",
+      "referencedBySampledInstances": 42,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "wasmBytes": 53399,
+        "sha256": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "exports": [
+          "_",
+          "accept_ownership",
+          "add_executor",
+          "add_publisher",
+          "add_supported_asset",
+          "create_collateral",
+          "get_asset_amount_cents",
+          "get_asset_amount_native",
+          "get_collateral_hash",
+          "get_deployer",
+          "get_domain_name_hash",
+          "get_domain_type_hash",
+          "get_domain_version_hash",
+          "get_executors",
+          "get_nonce",
+          "get_owner",
+          "get_payment_type_hash",
+          "get_publishers",
+          "get_statement",
+          "get_treasury",
+          "get_withdraw_type_hash",
+          "increase_collateral_nonce",
+          "initialize",
+          "is_supported_asset",
+          "liquidate_asset",
+          "make_payment_from_col_for_stmt",
+          "make_payment_from_collateral",
+          "make_payment_from_ua_for_stmt",
+          "make_payment_from_user_account",
+          "mark_statement_paid",
+          "publish_statements",
+          "remove_executor",
+          "remove_publisher",
+          "remove_supported_asset",
+          "renounce_ownership",
+          "set_beacon",
+          "set_collateral_hash",
+          "transfer_ownership",
+          "update_collateral_deployer",
+          "update_signature_hashes",
+          "update_statement",
+          "update_treasury",
+          "upgrade",
+          "withdraw_assets"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Beacon"
+                }
+              ]
+            },
+            "val": {
+              "address": "CCZAIBNEC3RTD4P6IIAGSCPEIKTW7YXNIW3DNBBLL5R5MHI4MVIQBZWE"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralDeployer"
+                }
+              ]
+            },
+            "val": {
+              "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "07097f83dae3b746db7dba3263d9cc334efb88a9a7d5450fb96ca19f33d284b0"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainNameHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020f974ac905d5fac8e8fa3bb1b628dc831419263e45a6035ac6ce18117592a73c7"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainVersionHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d0000002041962ae75fc7e7688fe562a3d0c0644ea594e8cc467767b00eb6901f482dc4ed"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorWithdrawTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020062371bceb169dafce81ba53e066b3727ad993d699ee7b55260d86020a55bfc8"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "DomainTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000205f580d79a05724f4caa01112b206df71da2d8f223d763e50d8fc94ac2b838467"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "PaymentTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000209a2149d8c2d5de510139f5b6a0851e0c03df4d692be99050af195a19d302a3a4"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Treasury"
+                }
+              ]
+            },
+            "val": {
+              "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        },
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        },
+        {
+          "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": [
+        "CCZAIBNEC3RTD4P6IIAGSCPEIKTW7YXNIW3DNBBLL5R5MHI4MVIQBZWE"
+      ]
+    },
+    {
+      "controllerContractId": "CAACQ6CK35CKRJPIPWMYZT7ZYY2HTFZG23GZY3JOFKOD5PZPF4OT75RY",
+      "referencedBySampledInstances": 1,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "wasmBytes": 6120,
+        "sha256": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "exports": [
+          "_",
+          "__constructor",
+          "accept_ownership",
+          "add_coordinator",
+          "get_admin",
+          "get_owner",
+          "is_access_collateral_paused",
+          "is_active_coordinator",
+          "pause_access_collateral",
+          "remove_coordinator",
+          "renounce_ownership",
+          "transfer_ownership",
+          "unpause_access_collateral",
+          "upgrade"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_admin",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "AccessCollateralPaused"
+                }
+              ]
+            },
+            "val": {
+              "bool": false
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": []
+    },
+    {
+      "controllerContractId": "CBNOHFX7WPKETT7S5QB44CNA3V2BLMLY6YKKPAU45MLSS7HKCEWZ4IDU",
+      "referencedBySampledInstances": 1,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "wasmBytes": 53399,
+        "sha256": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "exports": [
+          "_",
+          "accept_ownership",
+          "add_executor",
+          "add_publisher",
+          "add_supported_asset",
+          "create_collateral",
+          "get_asset_amount_cents",
+          "get_asset_amount_native",
+          "get_collateral_hash",
+          "get_deployer",
+          "get_domain_name_hash",
+          "get_domain_type_hash",
+          "get_domain_version_hash",
+          "get_executors",
+          "get_nonce",
+          "get_owner",
+          "get_payment_type_hash",
+          "get_publishers",
+          "get_statement",
+          "get_treasury",
+          "get_withdraw_type_hash",
+          "increase_collateral_nonce",
+          "initialize",
+          "is_supported_asset",
+          "liquidate_asset",
+          "make_payment_from_col_for_stmt",
+          "make_payment_from_collateral",
+          "make_payment_from_ua_for_stmt",
+          "make_payment_from_user_account",
+          "mark_statement_paid",
+          "publish_statements",
+          "remove_executor",
+          "remove_publisher",
+          "remove_supported_asset",
+          "renounce_ownership",
+          "set_beacon",
+          "set_collateral_hash",
+          "transfer_ownership",
+          "update_collateral_deployer",
+          "update_signature_hashes",
+          "update_statement",
+          "update_treasury",
+          "upgrade",
+          "withdraw_assets"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Beacon"
+                }
+              ]
+            },
+            "val": {
+              "address": "CAACQ6CK35CKRJPIPWMYZT7ZYY2HTFZG23GZY3JOFKOD5PZPF4OT75RY"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralDeployer"
+                }
+              ]
+            },
+            "val": {
+              "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "07097f83dae3b746db7dba3263d9cc334efb88a9a7d5450fb96ca19f33d284b0"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainNameHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020f974ac905d5fac8e8fa3bb1b628dc831419263e45a6035ac6ce18117592a73c7"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainVersionHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d0000002041962ae75fc7e7688fe562a3d0c0644ea594e8cc467767b00eb6901f482dc4ed"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorWithdrawTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020062371bceb169dafce81ba53e066b3727ad993d699ee7b55260d86020a55bfc8"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "DomainTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000205f580d79a05724f4caa01112b206df71da2d8f223d763e50d8fc94ac2b838467"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "PaymentTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000209a2149d8c2d5de510139f5b6a0851e0c03df4d692be99050af195a19d302a3a4"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Treasury"
+                }
+              ]
+            },
+            "val": {
+              "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        },
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        },
+        {
+          "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": [
+        "CAACQ6CK35CKRJPIPWMYZT7ZYY2HTFZG23GZY3JOFKOD5PZPF4OT75RY"
+      ]
+    },
+    {
+      "controllerContractId": "CAGSH6OEL3NIR2NVWLHC3UFHUH7FII7LRQR5JZGIUJSE3VEMI7MITS5L",
+      "referencedBySampledInstances": 6,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "wasmBytes": 6120,
+        "sha256": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "exports": [
+          "_",
+          "__constructor",
+          "accept_ownership",
+          "add_coordinator",
+          "get_admin",
+          "get_owner",
+          "is_access_collateral_paused",
+          "is_active_coordinator",
+          "pause_access_collateral",
+          "remove_coordinator",
+          "renounce_ownership",
+          "transfer_ownership",
+          "unpause_access_collateral",
+          "upgrade"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_admin",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "AccessCollateralPaused"
+                }
+              ]
+            },
+            "val": {
+              "bool": false
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": []
+    },
+    {
+      "controllerContractId": "CBW7LQA5FPMZL363VVYYB226GRWJCCU4C5Y2ERIX53TJHQ6CIVAT7WMG",
+      "referencedBySampledInstances": 6,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "wasmBytes": 53399,
+        "sha256": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "exports": [
+          "_",
+          "accept_ownership",
+          "add_executor",
+          "add_publisher",
+          "add_supported_asset",
+          "create_collateral",
+          "get_asset_amount_cents",
+          "get_asset_amount_native",
+          "get_collateral_hash",
+          "get_deployer",
+          "get_domain_name_hash",
+          "get_domain_type_hash",
+          "get_domain_version_hash",
+          "get_executors",
+          "get_nonce",
+          "get_owner",
+          "get_payment_type_hash",
+          "get_publishers",
+          "get_statement",
+          "get_treasury",
+          "get_withdraw_type_hash",
+          "increase_collateral_nonce",
+          "initialize",
+          "is_supported_asset",
+          "liquidate_asset",
+          "make_payment_from_col_for_stmt",
+          "make_payment_from_collateral",
+          "make_payment_from_ua_for_stmt",
+          "make_payment_from_user_account",
+          "mark_statement_paid",
+          "publish_statements",
+          "remove_executor",
+          "remove_publisher",
+          "remove_supported_asset",
+          "renounce_ownership",
+          "set_beacon",
+          "set_collateral_hash",
+          "transfer_ownership",
+          "update_collateral_deployer",
+          "update_signature_hashes",
+          "update_statement",
+          "update_treasury",
+          "upgrade",
+          "withdraw_assets"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Beacon"
+                }
+              ]
+            },
+            "val": {
+              "address": "CAGSH6OEL3NIR2NVWLHC3UFHUH7FII7LRQR5JZGIUJSE3VEMI7MITS5L"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralDeployer"
+                }
+              ]
+            },
+            "val": {
+              "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "07097f83dae3b746db7dba3263d9cc334efb88a9a7d5450fb96ca19f33d284b0"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainNameHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020f974ac905d5fac8e8fa3bb1b628dc831419263e45a6035ac6ce18117592a73c7"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainVersionHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d0000002041962ae75fc7e7688fe562a3d0c0644ea594e8cc467767b00eb6901f482dc4ed"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorWithdrawTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020062371bceb169dafce81ba53e066b3727ad993d699ee7b55260d86020a55bfc8"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "DomainTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000205f580d79a05724f4caa01112b206df71da2d8f223d763e50d8fc94ac2b838467"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "PaymentTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000209a2149d8c2d5de510139f5b6a0851e0c03df4d692be99050af195a19d302a3a4"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Treasury"
+                }
+              ]
+            },
+            "val": {
+              "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        },
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        },
+        {
+          "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": [
+        "CAGSH6OEL3NIR2NVWLHC3UFHUH7FII7LRQR5JZGIUJSE3VEMI7MITS5L"
+      ]
+    },
+    {
+      "controllerContractId": "CCNUMFYAKSL4HZQQUVUQUEGEDDBP7DQUMGDDHI4O6TKCNHI22INYYUVK",
+      "referencedBySampledInstances": 1,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "wasmBytes": 6120,
+        "sha256": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8",
+        "exports": [
+          "_",
+          "__constructor",
+          "accept_ownership",
+          "add_coordinator",
+          "get_admin",
+          "get_owner",
+          "is_access_collateral_paused",
+          "is_active_coordinator",
+          "pause_access_collateral",
+          "remove_coordinator",
+          "renounce_ownership",
+          "transfer_ownership",
+          "unpause_access_collateral",
+          "upgrade"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_admin",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "d4645fdf3441e49a659bc0b8fd6fe6287ea8df5048630f2af3342c1769ae57b8"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "AccessCollateralPaused"
+                }
+              ]
+            },
+            "val": {
+              "bool": false
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": []
+    },
+    {
+      "controllerContractId": "CC53PWBDHKUUMWCN6VFVXX2B6IPB75RFQT37A7LWIVR7XCRYT4AOAJXF",
+      "referencedBySampledInstances": 1,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "wasmBytes": 53399,
+        "sha256": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        "exports": [
+          "_",
+          "accept_ownership",
+          "add_executor",
+          "add_publisher",
+          "add_supported_asset",
+          "create_collateral",
+          "get_asset_amount_cents",
+          "get_asset_amount_native",
+          "get_collateral_hash",
+          "get_deployer",
+          "get_domain_name_hash",
+          "get_domain_type_hash",
+          "get_domain_version_hash",
+          "get_executors",
+          "get_nonce",
+          "get_owner",
+          "get_payment_type_hash",
+          "get_publishers",
+          "get_statement",
+          "get_treasury",
+          "get_withdraw_type_hash",
+          "increase_collateral_nonce",
+          "initialize",
+          "is_supported_asset",
+          "liquidate_asset",
+          "make_payment_from_col_for_stmt",
+          "make_payment_from_collateral",
+          "make_payment_from_ua_for_stmt",
+          "make_payment_from_user_account",
+          "mark_statement_paid",
+          "publish_statements",
+          "remove_executor",
+          "remove_publisher",
+          "remove_supported_asset",
+          "renounce_ownership",
+          "set_beacon",
+          "set_collateral_hash",
+          "transfer_ownership",
+          "update_collateral_deployer",
+          "update_signature_hashes",
+          "update_statement",
+          "update_treasury",
+          "upgrade",
+          "withdraw_assets"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": [
+            "accept_ownership",
+            "get_owner",
+            "renounce_ownership",
+            "transfer_ownership"
+          ]
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea"
+        },
+        "storage": [
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Beacon"
+                }
+              ]
+            },
+            "val": {
+              "address": "CCNUMFYAKSL4HZQQUVUQUEGEDDBP7DQUMGDDHI4O6TKCNHI22INYYUVK"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralDeployer"
+                }
+              ]
+            },
+            "val": {
+              "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CollateralHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "07097f83dae3b746db7dba3263d9cc334efb88a9a7d5450fb96ca19f33d284b0"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainNameHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020f974ac905d5fac8e8fa3bb1b628dc831419263e45a6035ac6ce18117592a73c7"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorDomainVersionHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d0000002041962ae75fc7e7688fe562a3d0c0644ea594e8cc467767b00eb6901f482dc4ed"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "CoordinatorWithdrawTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d00000020062371bceb169dafce81ba53e066b3727ad993d699ee7b55260d86020a55bfc8"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "DomainTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000205f580d79a05724f4caa01112b206df71da2d8f223d763e50d8fc94ac2b838467"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Owner"
+                }
+              ]
+            },
+            "val": {
+              "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "PaymentTypeHash"
+                }
+              ]
+            },
+            "val": {
+              "bytes": "0000000d000000209a2149d8c2d5de510139f5b6a0851e0c03df4d692be99050af195a19d302a3a4"
+            }
+          },
+          {
+            "key": {
+              "vec": [
+                {
+                  "symbol": "Treasury"
+                }
+              ]
+            },
+            "val": {
+              "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK"
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [
+        {
+          "address": "GCNP4JVZFDAQFBPZ76VD6YARZNURD6DIC43HMZAFGBIZ2OLEHYKEPAO2",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        },
+        {
+          "address": "GADI6FHSEHVYH2NBVLFN7UTU6XIDNZT5STUQOYFPIXTU5Z6PVS5CH72V",
+          "type": "multisig",
+          "signersCount": 7,
+          "thresholds": {
+            "low_threshold": 4,
+            "med_threshold": 4,
+            "high_threshold": 4
+          }
+        },
+        {
+          "address": "GDW3AVFPQ7WUOUANUAPUMKXQYVYLZ4KIDGEEOKPNEVH6TALXP2TEE3GK",
+          "type": "single_key",
+          "signersCount": 1,
+          "thresholds": {
+            "low_threshold": 0,
+            "med_threshold": 0,
+            "high_threshold": 0
+          }
+        }
+      ],
+      "nestedContractAddressesInInstanceStorage": [
+        "CCNUMFYAKSL4HZQQUVUQUEGEDDBP7DQUMGDDHI4O6TKCNHI22INYYUVK"
+      ]
+    },
+    {
+      "controllerContractId": "CCK72W3YIULLBKEBHCGRUYWLM5ZOQDFG32YDWVP72OWPB4BSYBKWSYUP",
+      "referencedBySampledInstances": 1,
+      "referencedFields": [
+        "val"
+      ],
+      "wasm": {
+        "fetched": true,
+        "wasmHash": "bfab576fb405952fdeb0c502e3f662668601f3b63111bcf034c240cea4b6240d",
+        "wasmBytes": 46892,
+        "sha256": "bfab576fb405952fdeb0c502e3f662668601f3b63111bcf034c240cea4b6240d",
+        "exports": [
+          "_",
+          "__check_auth",
+          "__constructor",
+          "add_signer",
+          "get_signer",
+          "has_signer",
+          "install_plugin",
+          "is_deployed",
+          "is_plugin_installed",
+          "migrate",
+          "revoke_signer",
+          "uninstall_plugin",
+          "update_signer",
+          "upgrade"
+        ],
+        "callsUpdateCurrentContractWasm": true,
+        "patterns": {
+          "upgradeExports": [
+            "migrate",
+            "upgrade"
+          ],
+          "timelockExports": [],
+          "multisigExports": [],
+          "ownerAdminExports": []
+        }
+      },
+      "instanceStorage": {
+        "executable": {
+          "wasm": "bfab576fb405952fdeb0c502e3f662668601f3b63111bcf034c240cea4b6240d"
+        },
+        "storage": [
+          {
+            "key": {
+              "symbol": "INIT"
+            },
+            "val": {
+              "bool": true
+            }
+          },
+          {
+            "key": {
+              "symbol": "plugins"
+            },
+            "val": {
+              "map": []
+            }
+          },
+          {
+            "key": {
+              "symbol": "version"
+            },
+            "val": {
+              "u32": 2
+            }
+          }
+        ]
+      },
+      "gAddressesInInstanceStorage": [],
+      "nestedContractAddressesInInstanceStorage": []
+    }
+  ]
+}
