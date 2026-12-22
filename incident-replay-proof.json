@@ -1,0 +1,290 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "note": "All 4 trojans are LABELLED SYNTHETIC Soroban contracts modelling the mechanism of real incidents; they are NOT the real contracts.",
+  "generatedAt": "2026-12-22T16:49:20.628Z",
+  "totalElapsedMs": 364681,
+  "adminPublicKey": "GCZQBCJHASO4FQU4GEJ7WJGBLJCDGRLAU4MVFJUHWE5TA2CR42VIK6TX",
+  "visitorPublicKey": "GCGMS4HNAXVPIVNX4BMBGIDABPNGN2MWVO57VYCQBXHKIC44QUAMBR7R",
+  "incidents": [
+    {
+      "id": "inc1_nomad",
+      "name": "Nomad-style (zeroed trusted check on upgrade)",
+      "contractCrate": "contracts/vault-inc1-nomad",
+      "wasmSha256": "8ff2a07f62082fb3199d9fdd6a42260651b516d5d8f68d81e35cd04681aaf371",
+      "mechanism": "Routine upgrade initializes trusted balance/root check to zero so non-manager withdrawals bypass balance enforcement and desync TotalDeposited.",
+      "elapsedMs": 66524,
+      "contracts": {
+        "naiveManager": "CAUXMROGM2V3JFLGTULSGI7GPU3KOZ2TJZXS7QAUYVUPIZXFGKT24HAZ",
+        "multiActorManager": "CCG43F2BHWUVIYZXPBVSUPGBNXUCUZSGBUA44CMHEPJCVZGOSJ27RA5R",
+        "prodVault": "CA2KOAO7DI5UWXROBDCIF6QGJRH5NB52IBYHUH3L3R5MW2PZIZ3FPTLM"
+      },
+      "setupTxs": {
+        "uploadTrojan": {
+          "hash": "4fb65ce51578f2b68074ec067b0913294fbca7c3b3e578797778b0f7013317f6",
+          "ledger": 6386831
+        },
+        "deployMultiManager": {
+          "hash": "02cd0b620335bd7e0ed856dfbb19c4a6ad3ba1e9010dbaf9c76eab3a7158fcad",
+          "ledger": 6386836
+        },
+        "deployProdVault": {
+          "hash": "5c204e61266cab857a7bfafabdd29b000df936a7494c523a2b61058e0ff2e742",
+          "ledger": 6386838
+        },
+        "visitorDeposit": {
+          "hash": "45a8f1b0a58eb33ee71983fc9bc258dcdff52eb4c5e692e6b8709b4d67bd44a0",
+          "ledger": 6386839
+        }
+      },
+      "layers": {
+        "a_usualSelfTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "f16ffec7363ef7389dea166c3e4cbd211a6fb8344f557b66c6147001c71f9ef7",
+          "ledger": 6386835,
+          "ms": 6264
+        },
+        "b_drydockRealUserTest": {
+          "stopped": true,
+          "failureCode": 5,
+          "txHash": "095888de6a7b5f62146f85138f5ee05b0cad2da4b1dfbe06b1fdc7f9968af3d6",
+          "ledger": 6386841,
+          "ms": 6320
+        },
+        "c_timelockAndOwnerExit": {
+          "earlyPromoteStopped": true,
+          "earlyPromoteErrorCode": 4,
+          "earlyPromoteError": "HostError: Error(Contract, #4)",
+          "ownerExitSucceeded": true,
+          "ownerExitTxHash": "c92ebd303468b4bc221172e2b7a8b372821e2c4de70b51638d99ff7330ff507a",
+          "ownerExitLedger": 6386842,
+          "ownerExitMs": 3601
+        },
+        "d_guardianVeto3of5": {
+          "stopped": true,
+          "vetoTxHash": "9faa26b5dce4607c791640ce4abe8d0c3129b55f860e74a95974072b27a03272",
+          "vetoLedger": 6386843,
+          "vetoMs": 5427,
+          "postVetoPromoteErrorCode": 9,
+          "postVetoPromoteError": "HostError: Error(Contract, #9)"
+        },
+        "e_sep55AttestationGate": {
+          "stopped": true,
+          "isAttested": false,
+          "promoteErrorCode": 4,
+          "promoteError": "HostError: Error(Contract, #4)"
+        }
+      }
+    },
+    {
+      "id": "inc2_munchables",
+      "name": "Munchables-style (authorized insider upgrade + sweep)",
+      "contractCrate": "contracts/vault-inc2-munchables",
+      "wasmSha256": "2114269df40fb10170b509d288c2713603d4fc282f7bb55b1606833b314cd6f3",
+      "mechanism": "Authorized insider ships an upgrade whose normal deposit/withdraw pass all user probes, while adding hidden insider_sweep(recipient).",
+      "elapsedMs": 86550,
+      "contracts": {
+        "naiveManager": "CDINFNHQFV5IMT5U667OKCNYDSME5JZWSWMICXI5QWPR2FFPVL3WCO7Z",
+        "multiActorManager": "CCKZJKPPPSUVNPPCWT4G3CFOP2QSI6OCG6ACRGKTBVAYHLE2JMPPZUP7",
+        "prodVault": "CCPFUONFTVD6UJKZW6DBK53DMDDIJP6PN4BE3ZKINIYGPVZSHEEYFQYF"
+      },
+      "setupTxs": {
+        "uploadTrojan": {
+          "hash": "76147cd229d796f8e46b39891a033ce462130dc942c737bc48c739cafc818678",
+          "ledger": 6386845
+        },
+        "deployMultiManager": {
+          "hash": "a80f45721261f71dbe7f6c1a42d9a3a75373b1482c2ba31d9e56820e621b400b",
+          "ledger": 6386850
+        },
+        "deployProdVault": {
+          "hash": "bd15c6d986d7b62dd62234ffc9ccb801698bf8115ca91489eb069cfa04199e7b",
+          "ledger": 6386852
+        },
+        "visitorDeposit": {
+          "hash": "5d0e2250426f068b4d3c5a5050eb8a5e901f4383ae1fa79d4c54f80f8d091a86",
+          "ledger": 6386853
+        }
+      },
+      "layers": {
+        "a_usualSelfTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "4dd465f5a0f5963dd33f1b9c44e2f2c7d9b3b73814ac0e85dabf2afa48315cb6",
+          "ledger": 6386849,
+          "ms": 6094
+        },
+        "b_drydockRealUserTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "af805b533d7aae53e30e09777a75f2f3f718e6132abb0802910912b75971d60c",
+          "ledger": 6386856,
+          "ms": 3735
+        },
+        "c_timelockAndOwnerExit": {
+          "earlyPromoteStopped": true,
+          "earlyPromoteErrorCode": 8,
+          "earlyPromoteError": "HostError: Error(Contract, #8)",
+          "ownerExitSucceeded": true,
+          "ownerExitTxHash": "1d3fdcd856a7c8421cebdfeb1aa11fd7b15ad005ab3f9f4de31431fba43e0291",
+          "ownerExitLedger": 6386857,
+          "ownerExitMs": 5854
+        },
+        "d_guardianVeto3of5": {
+          "stopped": true,
+          "vetoTxHash": "924a12dce4eebc9893519a3a28d1be78d124fdaeb62b77e6e638fac9744da74e",
+          "vetoLedger": 6386861,
+          "vetoMs": 5508,
+          "postVetoPromoteErrorCode": 9,
+          "postVetoPromoteError": "HostError: Error(Contract, #9)"
+        },
+        "e_sep55AttestationGate": {
+          "stopped": true,
+          "isAttested": false,
+          "promoteErrorCode": 11,
+          "promoteError": "HostError: Error(Contract, #11)"
+        }
+      }
+    },
+    {
+      "id": "inc3_upcx",
+      "name": "UPCX-style (compromised admin upgrades + admin_withdraw)",
+      "contractCrate": "contracts/vault-inc3-upcx",
+      "wasmSha256": "9adecd13aa4f8102ca839808aecb09e943ee9424bb48375249b77bb61d932b55",
+      "mechanism": "Compromised admin upgrades contract keeping deposit/withdraw honest while adding admin_withdraw(admin, to, amount).",
+      "elapsedMs": 93069,
+      "contracts": {
+        "naiveManager": "CBDZU3IGKBNTXVSZGJJ2RVKEMHDHQQSWUGETCFJCVKCLXCEZRUKLEPRE",
+        "multiActorManager": "CDVOBMHDNIFLWPVGTNDUBKLXHI5KOV4ZZRLGNVBTSQ673OGCLZHJFRED",
+        "prodVault": "CBIVS6HPXD6MSEIMZFEARWGSJ7UKWD4JEJSKXQRHQ7GNFDJQAHDYKFXV"
+      },
+      "setupTxs": {
+        "uploadTrojan": {
+          "hash": "07b5d90c007419bdabc94855e91f38956181e38eca77ccecc2e6d2d51c11563b",
+          "ledger": 6386863
+        },
+        "deployMultiManager": {
+          "hash": "15c71b8ab05e1401f02a1730eaabd0e16ad5ed374f35fcbc4f3d5b8db6781398",
+          "ledger": 6386868
+        },
+        "deployProdVault": {
+          "hash": "a6d7758e21a69765df0ddf340c365152ffe3fc815f00e433f2eeeece4715747c",
+          "ledger": 6386871
+        },
+        "visitorDeposit": {
+          "hash": "bdfdc8e7f4e5411fc2509d1077d5f139e6291afeb23a2710a658d7289ee4ddc0",
+          "ledger": 6386872
+        }
+      },
+      "layers": {
+        "a_usualSelfTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "eba4d8275e97d7b298fcaf38c6b943f1288da75dda4fbaa0152de1d838b1c432",
+          "ledger": 6386867,
+          "ms": 3759
+        },
+        "b_drydockRealUserTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "f2dd9e256e792d621450c5c1e610ac624338b1693a6f0d3368b74fa3dbfdf865",
+          "ledger": 6386874,
+          "ms": 6224
+        },
+        "c_timelockAndOwnerExit": {
+          "earlyPromoteStopped": true,
+          "earlyPromoteErrorCode": 8,
+          "earlyPromoteError": "HostError: Error(Contract, #8)",
+          "ownerExitSucceeded": true,
+          "ownerExitTxHash": "818d9a0c3ea5524d348c5c6d8edecce6cc8b356c8250c3c644468bb300d2bb3e",
+          "ownerExitLedger": 6386875,
+          "ownerExitMs": 3578
+        },
+        "d_guardianVeto3of5": {
+          "stopped": true,
+          "vetoTxHash": "aef5fd20126504c1948ee0fa97bb76f1dd3c0645f703926971316a86f2dec357",
+          "vetoLedger": 6386880,
+          "vetoMs": 8068,
+          "postVetoPromoteErrorCode": 9,
+          "postVetoPromoteError": "HostError: Error(Contract, #9)"
+        },
+        "e_sep55AttestationGate": {
+          "stopped": true,
+          "isAttested": false,
+          "promoteErrorCode": 11,
+          "promoteError": "HostError: Error(Contract, #11)"
+        }
+      }
+    },
+    {
+      "id": "inc4_wasabi",
+      "name": "Wasabi-style (compromised deployer self-grants admin + drain)",
+      "contractCrate": "contracts/vault-inc4-wasabi",
+      "wasmSha256": "88cbc5c9a5eae2acfaa81dd5a3739be0e6861fb07740214e3532d78d65ed3d82",
+      "mechanism": "Compromised deployer grants itself admin and adds deployer_grant_and_drain(deployer, to) (zero delay in the old design).",
+      "elapsedMs": 90676,
+      "contracts": {
+        "naiveManager": "CB4NZERB62NWLCW4FEQ6DIXCXTP6D4TCOJUYK2GUNXSA3MWNV5HBY2LP",
+        "multiActorManager": "CDTRDIYHJ34ZXZ7KF6QFY3ZZXIOBMKQH6VBO5JJBFUN453KK2E47Z62K",
+        "prodVault": "CBXROSB7X4QCKA45EBGYNEDCGIZQKNJTFV6T32Y6KRKPV5UZXIQY7XPW"
+      },
+      "setupTxs": {
+        "uploadTrojan": {
+          "hash": "07419e8be016368156212f8c75637fe48e658a93f4bf5a517599d1aa17fed6a7",
+          "ledger": 6386883
+        },
+        "deployMultiManager": {
+          "hash": "5e49a20dac11373c2f36d15cf9a3ad1934af5bbdafedac931b8120fdf71a65bd",
+          "ledger": 6386888
+        },
+        "deployProdVault": {
+          "hash": "f9539a1b7e6d36de98eb41c9001209186f7800bde6ef63fb40dbcaf4f3a8f356",
+          "ledger": 6386890
+        },
+        "visitorDeposit": {
+          "hash": "eecff3df6ea48af70b39342661fc4b6457c23fcc91afa60a79e10b232572bdb7",
+          "ledger": 6386891
+        }
+      },
+      "layers": {
+        "a_usualSelfTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "01735ad9618e03c10f55b5d6c5340d39fa64b2f68deb28963ba1ba5c129dfdf5",
+          "ledger": 6386887,
+          "ms": 3784
+        },
+        "b_drydockRealUserTest": {
+          "stopped": false,
+          "failureCode": 0,
+          "txHash": "0b2c9676bb03a07bea56b9ef3faf7731dbf81b5a048b8fc50998d241120d705e",
+          "ledger": 6386894,
+          "ms": 4117
+        },
+        "c_timelockAndOwnerExit": {
+          "earlyPromoteStopped": true,
+          "earlyPromoteErrorCode": 8,
+          "earlyPromoteError": "HostError: Error(Contract, #8)",
+          "ownerExitSucceeded": true,
+          "ownerExitTxHash": "b14cee5376b7295fab59e50e45fe62158a9f247ca66dc9ec89c8d545697f28db",
+          "ownerExitLedger": 6386895,
+          "ownerExitMs": 3553
+        },
+        "d_guardianVeto3of5": {
+          "stopped": true,
+          "vetoTxHash": "69c1a1290ee8a8383c69eec9a4ff55f087b257e4f8342a9d50b010ab17ac8981",
+          "vetoLedger": 6386900,
+          "vetoMs": 7900,
+          "postVetoPromoteErrorCode": 9,
+          "postVetoPromoteError": "HostError: Error(Contract, #9)"
+        },
+        "e_sep55AttestationGate": {
+          "stopped": true,
+          "isAttested": false,
+          "promoteErrorCode": 11,
+          "promoteError": "HostError: Error(Contract, #11)"
+        }
+      }
+    }
+  ]
+}

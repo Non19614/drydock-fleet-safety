@@ -142,6 +142,19 @@ The misses are the interesting part. Time bombs, odd-amount triggers, bombs that
 
 The three misses in the frozen set are `H02` (4th withdrawal), `H07` (mod-10 amounts) and `H12` (a probabilistic trigger). They are listed in [LIMITS.md](LIMITS.md) with the others. A smart account that behaves honestly only at the test address ([recorded miss](https://stellar.expert/explorer/testnet/tx/ea5be72b119f228d1bd318ebf1a3da405bcd0bcd3fb7e6d142b41a6049ae50e4)) is also stopped only by the later layers.
 
+### The four real incident patterns, replayed
+
+I turned the mechanism of four real incidents (Nomad, Munchables, UPCX, Wasabi) into labelled synthetic contracts and ran each through every layer on testnet ([INCIDENTS.md](INCIDENTS.md), one command: `node scripts/incident-replay.cjs`).
+
+| Pattern | Usual self-test | Real-user test | Wait and owner exit | Guardian veto |
+| :--- | :---: | :---: | :---: | :---: |
+| Nomad-style (an upgrade zeroes a trusted check) | Missed | **Stopped** (`code 5`) | Promotion blocked | Stopped |
+| Munchables-style (an insider adds a hidden sweep) | Missed | Missed | **Owner exits during the wait** | Stopped |
+| UPCX-style (a compromised admin adds a withdraw) | Missed | Missed | **Owner exits during the wait** | Stopped |
+| Wasabi-style (a compromised deployer grants itself admin and drains) | Missed | Missed | **Owner exits during the wait** | Stopped |
+
+The result is what I expected and not what I would like. The real-user test catches the broken-accounting bug. It does not catch an update that is authorised and behaves honestly in the test. For those three, only the wait with the owner's exit, and the guardians, protect anyone. In these runs the guardian signatures come from the test script, so the veto row shows the mechanism works, not that real guardians would notice. The signed-build gate also blocked all three, but only because my synthetic builds are not from the pinned repository. An attacker with access to the real build pipeline would pass it.
+
 Also true:
 
 - The off-chain build verifier is a trusted key.
@@ -155,6 +168,16 @@ I looked at the public ledger instead of guessing.
 - All sourced losses from bad upgrades are on other chains: [Nomad](https://medium.com/nomad-xyz-blog/nomad-bridge-hack-root-cause-analysis-875ad2e5aacd) (about $190M, 2022, a routine upgrade set the trusted root to zero), [Munchables](https://www.theblock.co/post/284927/munchables-recovers-62-million-taken-in-security-breach) (about $62M, 2024, a rogue developer, funds were returned), [UPCX](https://www.halborn.com/blog/post/explained-the-upcx-hack-april-2025) (about $70M, 2025, a compromised admin key) and [Wasabi](https://www.halborn.com/blog/post/explained-the-wasabi-protocol-hack-april-2026) (about $5M, 2026, a compromised deployer key, no timelock). More links are in [PROBLEM.md](PROBLEM.md). I found no public malicious-upgrade exploit on Stellar. Drydock is a preventive control.
 - Fleets already exist here. Full mainnet state (BigQuery Hubble, read-only) shows **180,189 live contracts**. The top 50 contract codes account for 165,180 of 175,936 custom instances, and 35 of those 50 can replace their own code (155,652 instances).
 - The largest one has **140,526 instances**. Its controller contracts can upgrade, expose no timelock function, and are owned by a single 4-of-7 multisig account. I do not know whether the signers are independent, or whether anyone reviews the signing off-chain. This is a measurement, not a claim that it is unsafe.
+
+### What upgrades look like on mainnet today
+
+I measured this on public mainnet data (read-only, no transactions, queries and raw results in the repo). It describes exposure. It does not say any contract is unsafe. All numbers are for the 35 self-upgradeable top-50 contract codes (155,652 live instances). Details and blind spots are in [PROBLEM.md](PROBLEM.md#mainnet-exposure).
+
+- **Almost none of them has a visible wait.** 30 of the 35 codes (154,895 instances, 99.51%) expose no on-chain waiting-period function. Only 5 codes (757 instances) have a two-step upgrade interface.
+- **Where there is a two-step interface, it is often used with no wait.** Of 100 batch transactions that applied an upgrade on 6 Dec 2026, 61 committed and applied it in the same transaction, a zero-second wait. For the other 39 I could not measure the delay.
+- **Fleets already upgrade in batches.** In the last 12 months I found 1,307 code changes on 1,295 instances. 65.3% happened in same-fleet batches inside one transaction. The largest batch was 13 instances, so today's batches are small. Atomic switching of a very large fleet is a capability, not yet a habit.
+- **Most upgrade transactions come from a single-signer account.** 456 of 527 upgrade transactions (86.5%) were sent from accounts with a signing threshold of 1. By event it is 44.3%, because 728 events came from one 2-of-3 account. This uses each account's latest signer settings, and the contract's own authorization can differ from the sending account.
+- **Value held, in token units (no prices):** about 59.7 million XLM and 19.7 million USDC sit in these instances, plus AQUA, KALIEN and SHX in larger units. Some of that is in individually owned smart accounts, so it is the size of the exposed surface, not money that anyone could take.
 
 Instance counts alone do not show risk. Details and blind spots are in [PROBLEM.md](PROBLEM.md); the scripts are `census-v3-top50.cjs` and `census-resolve-top1-controllers.cjs`. The census itself ran on Google BigQuery (Hubble), but you do not need a Google account to check it: the query is `scripts/hubble-census.sql` and the raw results are committed as `hubble-census-raw.json`, `stellar-census-v2.json` and `stellar-census-v3-top50.json`.
 
