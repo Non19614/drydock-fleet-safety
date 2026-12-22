@@ -281,7 +281,9 @@ async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.
   tx.sign(kp);
   const sent = await serverRpc.sendTransaction(tx);
   if (sent.status === "ERROR") {
-    throw new Error(`${label} send error`);
+    const er = sent.errorResult as unknown as { result?: { type?: string } } | undefined;
+    const code = er?.result?.type;
+    throw new Error(`${label} send error${code ? ` (${code})` : ""}`);
   }
   for (let i = 0; i < 45; i++) {
     await sleep(1200);
@@ -316,23 +318,31 @@ async function fundWithBackoff(pubKey: string, maxRetries = 4): Promise<void> {
   }
 }
 
+const RESERVE_ADMIN_XLM = "600";
+const RESERVE_ALICE_XLM = "150";
+
 async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefunded_reserve" | "friendbot"> {
   if (RESERVE_SECRET_KEY) {
-    const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
-    const acct = await serverRpc.getAccount(reserve.publicKey());
-    const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
-      .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "100" }))
-      .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: "100" }))
-      .setTimeout(60)
-      .build();
-    tx.sign(reserve);
-    const sent = await serverRpc.sendTransaction(tx);
-    if (sent.status !== "ERROR") {
-      for (let i = 0; i < 30; i++) {
-        await sleep(1200);
-        const g = await serverRpc.getTransaction(sent.hash);
-        if (g.status === "SUCCESS") return "prefunded_reserve";
+    try {
+      const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+      const acct = await serverRpc.getAccount(reserve.publicKey());
+      const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
+        .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: RESERVE_ADMIN_XLM }))
+        .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: RESERVE_ALICE_XLM }))
+        .setTimeout(60)
+        .build();
+      tx.sign(reserve);
+      const sent = await serverRpc.sendTransaction(tx);
+      if (sent.status !== "ERROR") {
+        for (let i = 0; i < 30; i++) {
+          await sleep(1200);
+          const g = await serverRpc.getTransaction(sent.hash);
+          if (g.status === "SUCCESS") return "prefunded_reserve";
+          if (g.status === "FAILED") break;
+        }
       }
+    } catch {
+      // Reserve depleted, unreachable, or invalid — fall back to Friendbot
     }
   }
   await fundWithBackoff(adminPub);
