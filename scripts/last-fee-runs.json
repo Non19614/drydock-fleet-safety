@@ -1,0 +1,329 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "generatedAt": "2026-12-22T17:27:44.140Z",
+  "description": "Transaction hashes from representative live Stellar Testnet runs of this project. This is NOT a single \"last four fee runs\" capture; it is a catalogue of distinct end-to-end runs (each identified by job and purpose). Every hash below was re-verified successful on Horizon.",
+  "verification": {
+    "horizonUrl": "https://horizon-testnet.stellar.org/transactions/<hash>",
+    "verifiedAt": "2026-12-22T17:44:15.428Z",
+    "result": "57/57 transactions returned successful:true"
+  },
+  "runs": [
+    {
+      "job": "reserve-probe-live",
+      "purpose": "Live /api/try-one-minute run (reserve-funded multi-actor canary probe). Fee-measurement run behind the live-check cost claim.",
+      "txCount": 5,
+      "horizonConfirmed": true,
+      "transactions": [
+        {
+          "step": "uploadCandidate",
+          "hash": "4e68592b622d11b2c0db3da8bd7fa121c0924fbb430c1321b59c1505fabec357",
+          "ledger": 6372526
+        },
+        {
+          "step": "naiveStage",
+          "hash": "a7c09a009c1ff7924111e67575c891221d12474e0c301198f15ecce56cf17245",
+          "ledger": 6372531
+        },
+        {
+          "step": "naiveProbe",
+          "hash": "e770868b62b3006a7844e5e7548576cb1451e61e25ddc93dfc3410d0f4b2786b",
+          "ledger": 6372533
+        },
+        {
+          "step": "multiStage",
+          "hash": "84a0610832f83cf64cf6f43f33db461b56e4b2a2c5853bce8f7e6c5a5f6ecfcf",
+          "ledger": 6372532
+        },
+        {
+          "step": "multiProbe",
+          "hash": "f45592c4f71d6209551b87183344caca3ddac6218381e78f721e757f3535be95",
+          "ledger": 6372534
+        }
+      ]
+    },
+    {
+      "job": "wallet-demo-e2e",
+      "purpose": "Live /api/wallet-demo run (visitor-signed wallet flow). Fee-measurement run behind the wallet-demo cost claim.",
+      "txCount": 6,
+      "horizonConfirmed": true,
+      "transactions": [
+        {
+          "step": "deployManager",
+          "hash": "18f4b13944a6f627a8eef552c85ff8a03ccf267ed6be43295c7132e68b7d92f9",
+          "ledger": 6385707
+        },
+        {
+          "step": "deployVault",
+          "hash": "44a5c1fe55a1cf7f171d2d2448934e4488ee856bf6d3372d3ca1c44aa0678871",
+          "ledger": 6385709
+        },
+        {
+          "step": "stageCandidate",
+          "hash": "add3aaf415ae358518006bccb1bcc6a2af053e314b104b7e508a51e42ea8a267",
+          "ledger": 6385710
+        },
+        {
+          "step": "visitorDeposit",
+          "hash": "51ceefffff18bcdd01d2dff48b510937af548975b0bffbc42607a57542f8feda",
+          "ledger": 6385711
+        },
+        {
+          "step": "visitorProbeArmTimelock",
+          "hash": "cd26a2de3c8d790e89ca8390ac889f10eace2c990bfd2eb57aaf5984e55f59a4",
+          "ledger": 6385712
+        },
+        {
+          "step": "visitorWithdrawExit",
+          "hash": "f809db1608b5ac3d35842eaf0516ea4afb5ad50e6ac88e5e01682e06319a756d",
+          "ledger": 6385713
+        }
+      ]
+    },
+    {
+      "job": "incident-replay",
+      "purpose": "The four historical incident patterns replayed on testnet. See INCIDENTS.md.",
+      "txCount": 32,
+      "horizonConfirmed": true,
+      "transactions": [
+        {
+          "step": "inc1_nomad.uploadTrojan",
+          "hash": "4fb65ce51578f2b68074ec067b0913294fbca7c3b3e578797778b0f7013317f6",
+          "ledger": 6386831
+        },
+        {
+          "step": "inc1_nomad.deployMultiManager",
+          "hash": "02cd0b620335bd7e0ed856dfbb19c4a6ad3ba1e9010dbaf9c76eab3a7158fcad",
+          "ledger": 6386836
+        },
+        {
+          "step": "inc1_nomad.deployProdVault",
+          "hash": "5c204e61266cab857a7bfafabdd29b000df936a7494c523a2b61058e0ff2e742",
+          "ledger": 6386838
+        },
+        {
+          "step": "inc1_nomad.visitorDeposit",
+          "hash": "45a8f1b0a58eb33ee71983fc9bc258dcdff52eb4c5e692e6b8709b4d67bd44a0",
+          "ledger": 6386839
+        },
+        {
+          "step": "inc1_nomad.a_usualSelfTest",
+          "hash": "f16ffec7363ef7389dea166c3e4cbd211a6fb8344f557b66c6147001c71f9ef7",
+          "ledger": 6386835
+        },
+        {
+          "step": "inc1_nomad.b_drydockRealUserTest",
+          "hash": "095888de6a7b5f62146f85138f5ee05b0cad2da4b1dfbe06b1fdc7f9968af3d6",
+          "ledger": 6386841
+        },
+        {
+          "step": "inc1_nomad.c_ownerExit",
+          "hash": "c92ebd303468b4bc221172e2b7a8b372821e2c4de70b51638d99ff7330ff507a",
+          "ledger": 6386842
+        },
+        {
+          "step": "inc1_nomad.d_guardianVeto3of5",
+          "hash": "9faa26b5dce4607c791640ce4abe8d0c3129b55f860e74a95974072b27a03272",
+          "ledger": 6386843
+        },
+        {
+          "step": "inc2_munchables.uploadTrojan",
+          "hash": "76147cd229d796f8e46b39891a033ce462130dc942c737bc48c739cafc818678",
+          "ledger": 6386845
+        },
+        {
+          "step": "inc2_munchables.deployMultiManager",
+          "hash": "a80f45721261f71dbe7f6c1a42d9a3a75373b1482c2ba31d9e56820e621b400b",
+          "ledger": 6386850
+        },
+        {
+          "step": "inc2_munchables.deployProdVault",
+          "hash": "bd15c6d986d7b62dd62234ffc9ccb801698bf8115ca91489eb069cfa04199e7b",
+          "ledger": 6386852
+        },
+        {
+          "step": "inc2_munchables.visitorDeposit",
+          "hash": "5d0e2250426f068b4d3c5a5050eb8a5e901f4383ae1fa79d4c54f80f8d091a86",
+          "ledger": 6386853
+        },
+        {
+          "step": "inc2_munchables.a_usualSelfTest",
+          "hash": "4dd465f5a0f5963dd33f1b9c44e2f2c7d9b3b73814ac0e85dabf2afa48315cb6",
+          "ledger": 6386849
+        },
+        {
+          "step": "inc2_munchables.b_drydockRealUserTest",
+          "hash": "af805b533d7aae53e30e09777a75f2f3f718e6132abb0802910912b75971d60c",
+          "ledger": 6386856
+        },
+        {
+          "step": "inc2_munchables.c_ownerExit",
+          "hash": "1d3fdcd856a7c8421cebdfeb1aa11fd7b15ad005ab3f9f4de31431fba43e0291",
+          "ledger": 6386857
+        },
+        {
+          "step": "inc2_munchables.d_guardianVeto3of5",
+          "hash": "924a12dce4eebc9893519a3a28d1be78d124fdaeb62b77e6e638fac9744da74e",
+          "ledger": 6386861
+        },
+        {
+          "step": "inc3_upcx.uploadTrojan",
+          "hash": "07b5d90c007419bdabc94855e91f38956181e38eca77ccecc2e6d2d51c11563b",
+          "ledger": 6386863
+        },
+        {
+          "step": "inc3_upcx.deployMultiManager",
+          "hash": "15c71b8ab05e1401f02a1730eaabd0e16ad5ed374f35fcbc4f3d5b8db6781398",
+          "ledger": 6386868
+        },
+        {
+          "step": "inc3_upcx.deployProdVault",
+          "hash": "a6d7758e21a69765df0ddf340c365152ffe3fc815f00e433f2eeeece4715747c",
+          "ledger": 6386871
+        },
+        {
+          "step": "inc3_upcx.visitorDeposit",
+          "hash": "bdfdc8e7f4e5411fc2509d1077d5f139e6291afeb23a2710a658d7289ee4ddc0",
+          "ledger": 6386872
+        },
+        {
+          "step": "inc3_upcx.a_usualSelfTest",
+          "hash": "eba4d8275e97d7b298fcaf38c6b943f1288da75dda4fbaa0152de1d838b1c432",
+          "ledger": 6386867
+        },
+        {
+          "step": "inc3_upcx.b_drydockRealUserTest",
+          "hash": "f2dd9e256e792d621450c5c1e610ac624338b1693a6f0d3368b74fa3dbfdf865",
+          "ledger": 6386874
+        },
+        {
+          "step": "inc3_upcx.c_ownerExit",
+          "hash": "818d9a0c3ea5524d348c5c6d8edecce6cc8b356c8250c3c644468bb300d2bb3e",
+          "ledger": 6386875
+        },
+        {
+          "step": "inc3_upcx.d_guardianVeto3of5",
+          "hash": "aef5fd20126504c1948ee0fa97bb76f1dd3c0645f703926971316a86f2dec357",
+          "ledger": 6386880
+        },
+        {
+          "step": "inc4_wasabi.uploadTrojan",
+          "hash": "07419e8be016368156212f8c75637fe48e658a93f4bf5a517599d1aa17fed6a7",
+          "ledger": 6386883
+        },
+        {
+          "step": "inc4_wasabi.deployMultiManager",
+          "hash": "5e49a20dac11373c2f36d15cf9a3ad1934af5bbdafedac931b8120fdf71a65bd",
+          "ledger": 6386888
+        },
+        {
+          "step": "inc4_wasabi.deployProdVault",
+          "hash": "f9539a1b7e6d36de98eb41c9001209186f7800bde6ef63fb40dbcaf4f3a8f356",
+          "ledger": 6386890
+        },
+        {
+          "step": "inc4_wasabi.visitorDeposit",
+          "hash": "eecff3df6ea48af70b39342661fc4b6457c23fcc91afa60a79e10b232572bdb7",
+          "ledger": 6386891
+        },
+        {
+          "step": "inc4_wasabi.a_usualSelfTest",
+          "hash": "01735ad9618e03c10f55b5d6c5340d39fa64b2f68deb28963ba1ba5c129dfdf5",
+          "ledger": 6386887
+        },
+        {
+          "step": "inc4_wasabi.b_drydockRealUserTest",
+          "hash": "0b2c9676bb03a07bea56b9ef3faf7731dbf81b5a048b8fc50998d241120d705e",
+          "ledger": 6386894
+        },
+        {
+          "step": "inc4_wasabi.c_ownerExit",
+          "hash": "b14cee5376b7295fab59e50e45fe62158a9f247ca66dc9ec89c8d545697f28db",
+          "ledger": 6386895
+        },
+        {
+          "step": "inc4_wasabi.d_guardianVeto3of5",
+          "hash": "69c1a1290ee8a8383c69eec9a4ff55f087b257e4f8342a9d50b010ab17ac8981",
+          "ledger": 6386900
+        }
+      ]
+    },
+    {
+      "job": "oz-adoption-live",
+      "purpose": "OpenZeppelin Upgradeable adoption proof: standalone OZ vault upgraded only through the Drydock manager. See docs/INTEGRATE.md.",
+      "txCount": 14,
+      "horizonConfirmed": true,
+      "transactions": [
+        {
+          "step": "deployOzVaultV1",
+          "hash": "a92563cdce623121ecd27e1182836de07da635012248931d452b7194f62954b0",
+          "ledger": 6387198
+        },
+        {
+          "step": "visitorDepositV1",
+          "hash": "8eaecb444a1ce8c5a3f509c9a03827389d3c355ebc116c2962582aca5538a2bf",
+          "ledger": 6387199
+        },
+        {
+          "step": "deployDrydockManager",
+          "hash": "262d3021021e0cf2710c11e4f02e12725d079a14cfb730aed74016e2d77198e9",
+          "ledger": 6387200
+        },
+        {
+          "step": "bootstrapCanary",
+          "hash": "f343f361447248587002c6ffad93f39e21a012c8c458fe9e495ef1eceedd80a7",
+          "ledger": 6387201
+        },
+        {
+          "step": "grantUpgraderToManager",
+          "hash": "6efa8515c8156bbb923245c8f2e67f9e3b2336616be694d8d85b6b589fa361ad",
+          "ledger": 6387202
+        },
+        {
+          "step": "revokeUpgraderFromAdmin",
+          "hash": "bd2a025a6fbd7b4345c80e8cf4c2aa52b47027cf375d86a905fa9bbfba82b416",
+          "ledger": 6387203
+        },
+        {
+          "step": "v2Good.stage",
+          "hash": "ea6fee64826a14ed6351258390be7a5780fcdf1c3a865e238fc32862a9a92550",
+          "ledger": 6387204
+        },
+        {
+          "step": "v2Good.probeRealUser",
+          "hash": "96620496fea76aa40d4c156bbdf388da1e62a0bc6772e72d431c33c3a5b5917e",
+          "ledger": 6387205
+        },
+        {
+          "step": "v2Good.submitAttestation",
+          "hash": "d4bf953d61274739f95e34369856e35a766501dad7cf0b3589765be9274bc5d7",
+          "ledger": 6387210
+        },
+        {
+          "step": "v2Good.promoteUpgradeable",
+          "hash": "1b8efe06b3944d9e1b0968c7626c4605cb4e5bd1024ea59b74ec107d27611c59",
+          "ledger": 6387211
+        },
+        {
+          "step": "v2Trojan.stage",
+          "hash": "e7f783d81e91bf9866c9b70e3f9ca6317e293005856fa363e32557fbb56f3134",
+          "ledger": 6387212
+        },
+        {
+          "step": "v2Trojan.realUserTest",
+          "hash": "3da3eac502ae5a7d38f29de4fb2fabe5dfad2d0ff1d595003eaf543e0aa82c80",
+          "ledger": 6387213
+        },
+        {
+          "step": "v2Trojan.ownerExit",
+          "hash": "b4c83cb87190c67785fd20af7c25697a8b112e8e08b401b8f58f57fb5a802907",
+          "ledger": 6387214
+        },
+        {
+          "step": "v2Trojan.guardianVeto3of5",
+          "hash": "e45c112e503c339224fc8e1afe9e59fac3aac4b05f746aa2ae132274eb620027",
+          "ledger": 6387218
+        }
+      ]
+    }
+  ]
+}

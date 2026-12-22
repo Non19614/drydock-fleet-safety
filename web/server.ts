@@ -457,6 +457,9 @@ interface StoredWalletDemoJob {
   totalFeesXlm?: number;
   session?: WalletDemoSession;
   adminKeypair?: StellarSdk.Keypair;
+  adminFundedByReserve?: boolean;
+  adminMerged?: boolean;
+  expiryTimer?: NodeJS.Timeout;
   candidateWasmHash?: Buffer;
   error?: string;
 }
@@ -464,16 +467,65 @@ interface StoredWalletDemoJob {
 const walletDemoJobs = new Map<string, StoredWalletDemoJob>();
 const wasmHashCache = new Map<string, Buffer>();
 
+async function mergeAccountToReserve(label: string, kp: StellarSdk.Keypair): Promise<string | null> {
+  if (!RESERVE_SECRET_KEY) return null;
+  try {
+    const reservePub = Keypair.fromSecret(RESERVE_SECRET_KEY).publicKey();
+    if (kp.publicKey() === reservePub) return null;
+    const acct = await serverRpc.getAccount(kp.publicKey());
+    const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "1000" })
+      .addOperation(Operation.accountMerge({ destination: reservePub }))
+      .setTimeout(60)
+      .build();
+    tx.sign(kp);
+    const sent = await serverRpc.sendTransaction(tx);
+    if (sent.status === "ERROR") {
+      console.warn(`[reserve-merge] ${label} sendTransaction ERROR`);
+      return null;
+    }
+    for (let i = 0; i < 30; i++) {
+      await sleep(1000);
+      const g = await serverRpc.getTransaction(sent.hash);
+      if (g.status === "NOT_FOUND") continue;
+      if (g.status === "SUCCESS") {
+        console.log(`[reserve-merge] ${label} merged to reserve tx=${sent.hash} ledger=${g.ledger}`);
+        return sent.hash;
+      }
+      console.warn(`[reserve-merge] ${label} status=${g.status} tx=${sent.hash}`);
+      return null;
+    }
+    console.warn(`[reserve-merge] ${label} timeout tx=${sent.hash}`);
+    return null;
+  } catch (e: unknown) {
+    console.warn(`[reserve-merge] ${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+function mergeWalletDemoAdminOnce(job: StoredWalletDemoJob, reason: string): void {
+  if (job.adminMerged || !job.adminKeypair || !job.adminFundedByReserve) return;
+  job.adminMerged = true;
+  if (job.expiryTimer) {
+    clearTimeout(job.expiryTimer);
+    delete job.expiryTimer;
+  }
+  const kp = job.adminKeypair;
+  void mergeAccountToReserve(`wallet-demo:${job.id}:${reason}`, kp);
+}
+
 function pruneWalletDemoJobs(): void {
   const now = Date.now();
   for (const [id, job] of walletDemoJobs.entries()) {
     if (now - job.createdAt > WALLET_DEMO_JOB_TTL_MS) {
+      mergeWalletDemoAdminOnce(job, "expired");
       walletDemoJobs.delete(id);
     }
   }
   while (walletDemoJobs.size > WALLET_DEMO_MAX_JOBS) {
     const oldestKey = walletDemoJobs.keys().next().value;
     if (!oldestKey) break;
+    const oldest = walletDemoJobs.get(oldestKey);
+    if (oldest) mergeWalletDemoAdminOnce(oldest, "evicted");
     walletDemoJobs.delete(oldestKey);
   }
 }
@@ -867,7 +919,12 @@ type WalletDemoStepCallback = (
 async function runWalletDemoSetup(
   admin: StellarSdk.Keypair,
   onStep: WalletDemoStepCallback
-): Promise<{ session: WalletDemoSession; candidateWasmHash: Buffer; totalFeesXlm: number }> {
+): Promise<{
+  session: WalletDemoSession;
+  candidateWasmHash: Buffer;
+  totalFeesXlm: number;
+  fundingSource: "prefunded_reserve" | "friendbot";
+}> {
   const dummyPqPk = Buffer.alloc(1312, 7);
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
@@ -876,8 +933,10 @@ async function runWalletDemoSetup(
   // Step 1: fund only a fresh admin (NEVER the visitor)
   let t0 = Date.now();
   onStep("fund", "running");
+  let fundingSource: "prefunded_reserve" | "friendbot";
   try {
-    await fundSingleAdmin(admin.publicKey(), feeAcc);
+    const funded = await fundSingleAdmin(admin.publicKey(), feeAcc);
+    fundingSource = funded.fundingSource;
     onStep("fund", "done", undefined, Date.now() - t0);
   } catch (e) {
     onStep("fund", "failed", undefined, Date.now() - t0);
@@ -1003,6 +1062,7 @@ async function runWalletDemoSetup(
     },
     candidateWasmHash: wV2Good,
     totalFeesXlm: Number((feeAcc.totalStroops / 1e7).toFixed(7)),
+    fundingSource,
   };
 }
 
@@ -1015,7 +1075,7 @@ export type StepProgressCallback = (
 
 export async function runLiveTestnetProbe(
   candidateWasmBuf: Buffer,
-  options: { includeOwnerExit?: boolean; onStep?: StepProgressCallback } = {}
+  options: { includeOwnerExit?: boolean; mergeBackToReserve?: boolean; onStep?: StepProgressCallback } = {}
 ): Promise<LiveProbeDetails & { totalFeesXlm: number }> {
   const step = options.onStep ?? (() => undefined);
   const admin = Keypair.random();
@@ -1025,10 +1085,11 @@ export async function runLiveTestnetProbe(
   const dummyRepoHash = Buffer.alloc(32, 5);
   const feeAcc = { totalStroops: 0 };
 
+  let fundingSource: "prefunded_reserve" | "friendbot" = "friendbot";
+  try {
   // Step 1: fund
   let t0 = Date.now();
   step("fund", "running");
-  let fundingSource: "prefunded_reserve" | "friendbot";
   try {
     const funded = await fundAccounts(
       admin.publicKey(),
@@ -1241,6 +1302,14 @@ export async function runLiveTestnetProbe(
     },
     totalFeesXlm: Number((feeAcc.totalStroops / 1e7).toFixed(7)),
   };
+  } finally {
+    if (options.mergeBackToReserve && fundingSource === "prefunded_reserve") {
+      await Promise.all([
+        mergeAccountToReserve("try-one-minute:admin", admin),
+        mergeAccountToReserve("try-one-minute:alice", alice),
+      ]);
+    }
+  }
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -1424,7 +1493,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           job.status = "running";
           delete job.queuePosition;
           try {
-            const { session, candidateWasmHash, totalFeesXlm } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
+            const { session, candidateWasmHash, totalFeesXlm, fundingSource } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
               const target = job.steps.find((s) => s.id === id);
               if (!target) return;
               target.status = status;
@@ -1435,11 +1504,21 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
             job.totalFeesXlm = totalFeesXlm;
             job.session = session;
             job.candidateWasmHash = candidateWasmHash;
+            job.adminFundedByReserve = fundingSource === "prefunded_reserve";
             job.status = "done";
+            if (job.adminFundedByReserve) {
+              const remainingMs = Math.max(1000, WALLET_DEMO_JOB_TTL_MS - (Date.now() - job.createdAt));
+              job.expiryTimer = setTimeout(() => mergeWalletDemoAdminOnce(job, "expired"), remainingMs);
+              job.expiryTimer.unref();
+            }
           } catch (e: unknown) {
             job.finishedAt = Date.now();
             job.status = "failed";
             job.error = formatError(e);
+            if (RESERVE_SECRET_KEY) {
+              job.adminFundedByReserve = true;
+              mergeWalletDemoAdminOnce(job, "failed");
+            }
           }
         }
       );
@@ -1506,6 +1585,8 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       } catch (e: unknown) {
         const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
         sendJson(res, 502, err);
+      } finally {
+        mergeWalletDemoAdminOnce(job, "after-early-promote");
       }
     })();
     return;
@@ -1604,6 +1685,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           const trojanBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_trojan.wasm"));
           const liveProbe = await runLiveTestnetProbe(trojanBuf, {
             includeOwnerExit: true,
+            mergeBackToReserve: true,
             onStep: (id, status, tx, ms) => {
               const target = job.steps.find((s) => s.id === id);
               if (!target) return;

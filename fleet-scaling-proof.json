@@ -146,7 +146,9 @@
         "txBytes": 3720,
         "feeStroops": 3348627725,
         "feeXlm": 334.8627725,
-        "note": "5/5 directly executed live"
+        "note": "5/5 directly executed live",
+        "basis": "measured-live",
+        "measuredNote": "5/5 upgrade transactions executed and Horizon-confirmed live"
       },
       "20": {
         "fleetSize": 20,
@@ -157,7 +159,9 @@
         "txBytes": 14880,
         "feeStroops": 13394510900,
         "feeXlm": 1339.45109,
-        "note": "linear N * measured per-member (20 separate txs)"
+        "note": "linear N * measured per-member (20 separate txs)",
+        "basis": "extrapolated",
+        "extrapolatedFrom": "standaloneBaseline.perMember x 20 (the per-member cost was measured live over 5 txs; these 20 separate txs were not individually executed)"
       },
       "50": {
         "fleetSize": 50,
@@ -168,7 +172,9 @@
         "txBytes": 37200,
         "feeStroops": 33486277250,
         "feeXlm": 3348.627725,
-        "note": "linear N * measured per-member (50 separate txs)"
+        "note": "linear N * measured per-member (50 separate txs)",
+        "basis": "extrapolated",
+        "extrapolatedFrom": "standaloneBaseline.perMember x 50 (the per-member cost was measured live over 5 txs; these 50 separate txs were not individually executed)"
       },
       "100": {
         "fleetSize": 100,
@@ -179,9 +185,12 @@
         "txBytes": 74400,
         "feeStroops": 66972554500,
         "feeXlm": 6697.25545,
-        "note": "linear N * measured per-member (100 separate txs)"
+        "note": "linear N * measured per-member (100 separate txs)",
+        "basis": "extrapolated",
+        "extrapolatedFrom": "standaloneBaseline.perMember x 100 (the per-member cost was measured live over 5 txs; these 100 separate txs were not individually executed)"
       }
-    }
+    },
+    "basis": "Only the 5 single-member VaultOzV1->V2 upgrades below were executed live on testnet. scaledTotals for N=20/50/100 are arithmetic projections of the measured per-member cost (N x perMember), NOT separate live runs."
   },
   "fleets": [
     {
@@ -276,7 +285,9 @@
         "feeStroops": 6268,
         "feeXlm": 0.0006268,
         "rentStroops": 0
-      }
+      },
+      "basis": "measured-live",
+      "basisNote": "Factory deploy batches and all four gated steps (stage, probe, attest, promote) executed live on testnet; every step carries horizonConfirmed:true. V1-before and V2-after member counts read on-chain."
     },
     {
       "fleetSize": 20,
@@ -370,7 +381,9 @@
         "feeStroops": 6268,
         "feeXlm": 0.0006268,
         "rentStroops": 0
-      }
+      },
+      "basis": "measured-live",
+      "basisNote": "Factory deploy batches and all four gated steps (stage, probe, attest, promote) executed live on testnet; every step carries horizonConfirmed:true. V1-before and V2-after member counts read on-chain."
     },
     {
       "fleetSize": 50,
@@ -478,7 +491,9 @@
         "feeStroops": 6268,
         "feeXlm": 0.0006268,
         "rentStroops": 0
-      }
+      },
+      "basis": "measured-live",
+      "basisNote": "Factory deploy batches and all four gated steps (stage, probe, attest, promote) executed live on testnet; every step carries horizonConfirmed:true. V1-before and V2-after member counts read on-chain."
     },
     {
       "fleetSize": 100,
@@ -600,7 +615,9 @@
         "feeStroops": 6268,
         "feeXlm": 0.0006268,
         "rentStroops": 0
-      }
+      },
+      "basis": "measured-live",
+      "basisNote": "Factory deploy batches and all four gated steps (stage, probe, attest, promote) executed live on testnet; every step carries horizonConfirmed:true. V1-before and V2-after member counts read on-chain."
     }
   ],
   "crossover": {
@@ -620,6 +637,8 @@
       "gatedAvgFeeStroops": 563049600,
       "standalonePerMemberFeeStroops": 669725545,
       "note": "Both gated first run (probe_multi_actor SAC rent) and standalone VaultOzV1.upgrade() (OpenZeppelin instance TTL bump) paid Testnet state-archival rent during this run (live state 7.233 GB > 7.000 GB target). Non-rent fee alone is 6,268 stroops for promote_prod vs 4,478 stroops per standalone upgrade (crossover N = 2)."
-    }
+    },
+    "basis": "The Drydock side of every crossover (promoteAlone, gatedFirstRun) is measured live at N=5/20/50/100. The \"separate upgrades\" side uses the live-measured per-member cost projected linearly beyond N=5.",
+    "feeCaveat": "feeCrossoverN values are dominated by Stellar Testnet state-archival rent at measurement time (live Soroban state 7.233 GB > 7.000 GB target), which inflates per-member standalone upgrade fees ~99.999%. Compare CPU instructions, ledger entries and tx count for a rent-independent picture; treat the XLM fee crossover as testnet-conditions-specific, not a general claim."
   }
 }
