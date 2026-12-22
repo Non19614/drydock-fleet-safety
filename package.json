@@ -4,11 +4,27 @@
   "private": true,
   "scripts": {
     "test": "node scripts/judge-verify.cjs",
+    "typecheck": "tsc -p tsconfig.web.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.sdk.json --noEmit",
+    "build:web": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:sdk": "tsc -p tsconfig.sdk.json",
+    "dev:web": "vite",
+    "start:server": "node web/dist-server/web/server.js",
     "m0": "node scripts/m0-live.cjs",
     "m2-m3": "node scripts/m2-m3-live.cjs"
   },
   "dependencies": {
     "@noble/post-quantum": "^0.5.0",
     "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

@@ -1,5 +1,8 @@
 target/
 node_modules/
+web/dist/
+web/dist-server/
+sdk/ts/dist/
 mutants.out/
 mutants.out.old/
 test_snapshots/

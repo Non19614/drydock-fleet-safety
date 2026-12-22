@@ -1,0 +1,649 @@
+// Drydock Public WASM Probe Server (Strict TypeScript)
+// Keeps every existing endpoint and behavior:
+// - 64 KiB upload cap (413), 1/min/IP + 1 concurrent on /api/try-one-minute (429),
+//   3/min/IP on /api/probe (429), real Friendbot/reserve disposable Testnet fleet deploy.
+// - CORS allowlist includes https://non19614.github.io and http://127.0.0.1:5173.
+import http, { IncomingMessage, ServerResponse } from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import type * as StellarSdk from "@stellar/stellar-sdk" with { "resolution-mode": "import" };
+const {
+  rpc,
+  Operation,
+  Keypair,
+  Networks,
+  TransactionBuilder,
+  Asset,
+  Address,
+  Contract,
+  xdr,
+  nativeToScVal,
+  scValToNative,
+} = require("@stellar/stellar-sdk") as typeof StellarSdk;
+import type {
+  ApiErrorResponse,
+  HealthResponse,
+  IncidentNote,
+  LiveProbeDetails,
+  ProbeResponse,
+  ProbeVerdict,
+  ProofBranchCommit,
+  ProofHistoryResponse,
+  StatsResponse,
+  TryOneMinuteResponse,
+} from "./shared/types.js";
+
+interface Sep55VerifierModule {
+  parseSourceRepoFromWasm: (buf: Buffer) => string | null;
+  checkGithubAttestation: (
+    repo: string,
+    sha256: string
+  ) => Promise<{ attested: boolean; count: number }>;
+}
+
+function findRootDir(startDir: string): string {
+  let cur = startDir;
+  for (let i = 0; i < 5; i++) {
+    if (fs.existsSync(path.join(cur, "wasm")) && fs.existsSync(path.join(cur, "scripts"))) {
+      return cur;
+    }
+    cur = path.dirname(cur);
+  }
+  return path.resolve(startDir, "../../..");
+}
+const ROOT_DIR = findRootDir(__dirname);
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { parseSourceRepoFromWasm, checkGithubAttestation } = require(
+  path.join(ROOT_DIR, "scripts/sep55-attest-verifier.cjs")
+) as Sep55VerifierModule;
+
+const PORT = Number(process.env.PORT || 3085);
+export const MAX_BYTES = Number(process.env.MAX_WASM_BYTES || 64 * 1024);
+const RATE_WINDOW_MS = 60_000;
+export const RATE_MAX_PER_MIN = Number(process.env.RATE_MAX_PER_MIN || 3);
+const MAX_CONCURRENT_PROBES = Number(process.env.MAX_CONCURRENT_PROBES || 1);
+const MAX_QUEUE_DEPTH = Number(process.env.MAX_QUEUE_DEPTH || 3);
+const FRIENDBOT_URL = process.env.FRIENDBOT_URL || "https://friendbot.stellar.org";
+const PROOF_REPO = process.env.PROOF_REPO || "Non19614/drydock-fleet-safety";
+const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://non19614.github.io",
+  "http://127.0.0.1:5173",
+  "http://localhost:5173",
+];
+
+const EXTRA_ORIGINS = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const ALLOWED_ORIGINS = new Set<string>([...DEFAULT_ALLOWED_ORIGINS, ...EXTRA_ORIGINS]);
+
+function setCors(req: IncomingMessage, res: ServerResponse): void {
+  const origin = req.headers.origin;
+  if (EXTRA_ORIGINS.includes("*")) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  } else if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  } else if (!origin) {
+    res.setHeader("Access-Control-Allow-Origin", "https://non19614.github.io");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
+function sendJson<T>(res: ServerResponse, status: number, body: T, extraHeaders?: Record<string, string>): void {
+  res.writeHead(status, { "Content-Type": "application/json", ...extraHeaders });
+  res.end(JSON.stringify(body));
+}
+
+class HttpError extends Error {
+  public readonly statusCode: number;
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
+
+let activeProbes = 0;
+const probeQueue: Array<() => void> = [];
+let proofCache: { at: number; items: ProofBranchCommit[] } = { at: 0, items: [] };
+
+function acquireProbeSlot(): Promise<void> {
+  if (activeProbes < MAX_CONCURRENT_PROBES) {
+    activeProbes++;
+    return Promise.resolve();
+  }
+  if (probeQueue.length >= MAX_QUEUE_DEPTH) {
+    return Promise.reject(
+      new HttpError(`Probe queue full (max ${MAX_QUEUE_DEPTH} waiting); retry shortly`, 503)
+    );
+  }
+  return new Promise<void>((resolve) => probeQueue.push(resolve));
+}
+
+function releaseProbeSlot(): void {
+  const next = probeQueue.shift();
+  if (next) {
+    next();
+  } else {
+    activeProbes = Math.max(0, activeProbes - 1);
+  }
+}
+
+interface GithubCommitItem {
+  sha?: string;
+  html_url?: string;
+  commit?: { author?: { date?: string }; message?: string };
+}
+
+async function fetchProofBranchHistory(): Promise<ProofBranchCommit[]> {
+  if (Date.now() - proofCache.at < 60_000 && proofCache.items.length > 0) {
+    return proofCache.items;
+  }
+  try {
+    const r = await fetch(`https://api.github.com/repos/${PROOF_REPO}/commits?sha=proof&per_page=10`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "drydock-web/2.0" },
+    });
+    if (!r.ok) return proofCache.items;
+    const commits = (await r.json()) as unknown;
+    const items: ProofBranchCommit[] = (Array.isArray(commits) ? (commits as GithubCommitItem[]) : []).map(
+      (c) => ({
+        sha: (c.sha || "").slice(0, 8),
+        date: c.commit?.author?.date || "",
+        message: c.commit?.message || "",
+        url: c.html_url || "",
+      })
+    );
+    proofCache = { at: Date.now(), items };
+    return items;
+  } catch {
+    return proofCache.items;
+  }
+}
+
+const NET = Networks.TESTNET;
+const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+const XLM_SAC = Asset.native().contractId(NET);
+const EXPLORER = "https://stellar.expert/explorer/testnet/tx/";
+
+const serverRpc = new rpc.Server(RPC_URL);
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const scAddr = (a: string): StellarSdk.xdr.ScVal => new Address(a).toScVal();
+const scBytes = (b: Uint8Array | Buffer): StellarSdk.xdr.ScVal => xdr.ScVal.scvBytes(Buffer.from(b));
+const scI128 = (n: bigint | number): StellarSdk.xdr.ScVal => nativeToScVal(BigInt(n), { type: "i128" });
+const scU64 = (n: bigint | number): StellarSdk.xdr.ScVal => nativeToScVal(BigInt(n), { type: "u64" });
+const scU32 = (n: number): StellarSdk.xdr.ScVal => nativeToScVal(n, { type: "u32" });
+const scBool = (b: boolean): StellarSdk.xdr.ScVal => xdr.ScVal.scvBool(b);
+
+const ipHits = new Map<string, number[]>();
+const tryOneMinIpHits = new Map<string, number[]>();
+let tryOneMinuteInFlight = false;
+const TRY_ONE_MIN_WINDOW_MS = 60_000;
+const TRY_ONE_MIN_MAX_PER_MIN = Number(process.env.TRY_ONE_MIN_MAX_PER_MIN || 1);
+
+function checkTryOneMinuteRate(ip: string): boolean {
+  if (tryOneMinuteInFlight) return false;
+  const now = Date.now();
+  const arr = (tryOneMinIpHits.get(ip) || []).filter((t) => now - t < TRY_ONE_MIN_WINDOW_MS);
+  if (arr.length >= TRY_ONE_MIN_MAX_PER_MIN) return false;
+  arr.push(now);
+  tryOneMinIpHits.set(ip, arr);
+  return true;
+}
+
+export const stats: Pick<StatsResponse, "totalProbed" | "passed" | "rejected" | "recent" | "trojanSuite"> = {
+  totalProbed: 0,
+  passed: 0,
+  rejected: 0,
+  recent: [],
+  trojanSuite: {
+    total: 31,
+    usualSelfTest: { caught: 4, missed: 27 },
+    multiUserCheck: { caught: 18, missed: 13 },
+  },
+};
+
+function checkRate(ip: string): boolean {
+  const now = Date.now();
+  const arr = (ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (arr.length >= RATE_MAX_PER_MIN) return false;
+  arr.push(now);
+  ipHits.set(ip, arr);
+  return true;
+}
+
+interface SendOpResult {
+  hash: string;
+  explorerUrl: string;
+  ledger: number;
+  feeCharged: number;
+  retval: unknown;
+}
+
+async function sendOp(label: string, kp: StellarSdk.Keypair, op: StellarSdk.xdr.Operation): Promise<SendOpResult> {
+  let tx = new TransactionBuilder(await serverRpc.getAccount(kp.publicKey()), {
+    networkPassphrase: NET,
+    fee: "200000",
+  })
+    .addOperation(op)
+    .setTimeout(120)
+    .build();
+  const sim = await serverRpc.simulateTransaction(tx);
+  if ("error" in sim && sim.error) {
+    throw new Error(`${label} sim error: ${sim.error.slice(0, 220)}`);
+  }
+  tx = rpc.assembleTransaction(tx, sim).build();
+  tx.sign(kp);
+  const sent = await serverRpc.sendTransaction(tx);
+  if (sent.status === "ERROR") {
+    throw new Error(`${label} send error`);
+  }
+  for (let i = 0; i < 45; i++) {
+    await sleep(1200);
+    const g = await serverRpc.getTransaction(sent.hash);
+    if (g.status === "NOT_FOUND") continue;
+    if (g.status !== "SUCCESS") throw new Error(`${label} status=${g.status}`);
+    const feeRaw = (g.resultXdr as unknown as { feeCharged?: () => unknown } | undefined)?.feeCharged;
+    const feeCharged = typeof feeRaw === "function" ? Number(feeRaw.call(g.resultXdr)) : 0;
+    return {
+      hash: sent.hash,
+      explorerUrl: EXPLORER + sent.hash,
+      ledger: g.ledger,
+      feeCharged,
+      retval: g.returnValue ? scValToNative(g.returnValue) : null,
+    };
+  }
+  throw new Error(`${label} timeout`);
+}
+
+async function fundWithBackoff(pubKey: string, maxRetries = 4): Promise<void> {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const r = await fetch(`${FRIENDBOT_URL}/?addr=${pubKey}`);
+    if (r.ok) return;
+    if (r.status === 429 || r.status >= 500) {
+      if (attempt < maxRetries) {
+        await sleep(2000 * Math.pow(2, attempt));
+        continue;
+      }
+      throw new HttpError(`Friendbot rate-limited or unavailable (HTTP ${r.status}); retry shortly`, 503);
+    }
+    throw new Error(`Friendbot funding failed (HTTP ${r.status})`);
+  }
+}
+
+async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefunded_reserve" | "friendbot"> {
+  if (RESERVE_SECRET_KEY) {
+    const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
+    const acct = await serverRpc.getAccount(reserve.publicKey());
+    const tx = new TransactionBuilder(acct, { networkPassphrase: NET, fee: "2000" })
+      .addOperation(Operation.createAccount({ destination: adminPub, startingBalance: "100" }))
+      .addOperation(Operation.createAccount({ destination: alicePub, startingBalance: "100" }))
+      .setTimeout(60)
+      .build();
+    tx.sign(reserve);
+    const sent = await serverRpc.sendTransaction(tx);
+    if (sent.status !== "ERROR") {
+      for (let i = 0; i < 30; i++) {
+        await sleep(1200);
+        const g = await serverRpc.getTransaction(sent.hash);
+        if (g.status === "SUCCESS") return "prefunded_reserve";
+      }
+    }
+  }
+  await fundWithBackoff(adminPub);
+  await fundWithBackoff(alicePub);
+  await sleep(4000);
+  return "friendbot";
+}
+
+export async function runLiveTestnetProbe(candidateWasmBuf: Buffer): Promise<LiveProbeDetails> {
+  const admin = Keypair.random();
+  const alice = Keypair.random();
+  const dummyPqPk = Buffer.alloc(1312, 7);
+  const dummyAttPk = Buffer.alloc(32, 9);
+  const dummyRepoHash = Buffer.alloc(32, 5);
+
+  const fundingSource = await fundAccounts(admin.publicKey(), alice.publicKey());
+
+  const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
+  const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
+
+  const upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }));
+  const upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }));
+  const upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }));
+
+  const wV1 = upV1.retval as Buffer;
+  const wMgr = upMgr.retval as Buffer;
+  const wCand = upCand.retval as Buffer;
+
+  const deployMgr = (label: string, mode: number): Promise<SendOpResult> =>
+    sendOp(
+      label,
+      admin,
+      Operation.createCustomContract({
+        address: new Address(admin.publicKey()),
+        wasmHash: wMgr,
+        salt: crypto.randomBytes(32),
+        constructorArgs: [
+          scAddr(admin.publicKey()),
+          scAddr(XLM_SAC),
+          scBytes(wV1),
+          scU32(mode),
+          scU64(0),
+          xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
+          scU32(1),
+          scBytes(dummyAttPk),
+          scBytes(dummyRepoHash),
+          scBool(false),
+        ],
+      })
+    );
+
+  const depNaive = await deployMgr("deploy_naive_mgr", 0);
+  const depMulti = await deployMgr("deploy_multi_mgr", 1);
+  const naiveId = String(depNaive.retval);
+  const multiId = String(depMulti.retval);
+  const naiveMgr = new Contract(naiveId);
+  const multiMgr = new Contract(multiId);
+
+  await sendOp(
+    "boot_naive",
+    admin,
+    naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0))
+  );
+  await sendOp(
+    "boot_multi",
+    admin,
+    multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+  );
+
+  const naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)));
+  const multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)));
+
+  const naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"));
+  const multiProbe = await sendOp(
+    "probe_multi_actor",
+    alice,
+    multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
+  );
+
+  const naiveRet = (naiveProbe.retval || {}) as { passed?: boolean; failure_code?: number };
+  const multiRet = (multiProbe.retval || {}) as { passed?: boolean; failure_code?: number };
+
+  return {
+    network: "Stellar Testnet (Protocol 30)",
+    fundingSource,
+    disposableManagers: { naive: naiveId, multiActor: multiId },
+    txs: {
+      uploadCandidate: upCand.hash,
+      naiveStage: naiveStage.hash,
+      naiveProbe: naiveProbe.hash,
+      multiStage: multiStage.hash,
+      multiProbe: multiProbe.hash,
+    },
+    explorerLinks: {
+      uploadCandidate: upCand.explorerUrl,
+      naiveProbe: naiveProbe.explorerUrl,
+      multiProbe: multiProbe.explorerUrl,
+    },
+    naiveResult: {
+      passed: Boolean(naiveRet.passed),
+      failureCode: Number(naiveRet.failure_code ?? 0),
+    },
+    multiActorResult: {
+      passed: Boolean(multiRet.passed),
+      failureCode: Number(multiRet.failure_code ?? 0),
+    },
+  };
+}
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+};
+
+function serveStaticWeb(urlPath: string, res: ServerResponse): boolean {
+  const distDir = path.join(ROOT_DIR, "web/dist");
+  if (!fs.existsSync(distDir)) return false;
+  const cleanPath = urlPath === "/" ? "/index.html" : urlPath.split("?")[0] || "/index.html";
+  const resolved = path.resolve(distDir, "." + cleanPath);
+  if (!resolved.startsWith(distDir) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+    return false;
+  }
+  const ext = path.extname(resolved);
+  res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+  res.end(fs.readFileSync(resolved));
+  return true;
+}
+
+const FAILED_INCIDENTS: IncidentNote[] = [
+  {
+    id: "INC-01",
+    date: "2026-12-22",
+    status: "RESOLVED",
+    component: "Factory Multi-Owner Consent (S2)",
+    note: "Initial N=10 distinct-owner live run failed with Error(Auth, InvalidAction) because Protocol 30 / stellar-sdk returns sorobanCredentialsAddressV2; fixed matcher and verified N=10 distinct owners + 50-member fleet live.",
+  },
+  {
+    id: "INC-02",
+    date: "2026-12-22",
+    status: "MITIGATED",
+    component: "Canary Cycle 2 (S6_15 Blind Miss)",
+    note: "S6_15 behaved honestly on the first 2 full withdrawals and skimmed 50% on partial withdrawals; split Cycle 2 into two partial withdrawals.",
+  },
+  {
+    id: "INC-03",
+    date: "2026-12-22",
+    status: "OPEN_LIMIT",
+    component: "Fresh Holdout Misses (H02, H07, H12)",
+    note: "Frozen pre-checks missed 3/15 fresh holdout trojans (4th-withdraw siphon, mod-10 rounding skim, 50% address-hash bit); mitigated by timelock + exit + 3-of-5 ML-DSA-44 guardian veto.",
+  },
+  {
+    id: "INC-04",
+    date: "2026-12-21..22",
+    status: "MITIGATED",
+    component: "Hourly Proof Cadence (Pre-Heartbeat & Private Repo)",
+    note: "While the repo was private and before heartbeat.yml was added, GitHub Actions on: schedule dropped the 20:00Z and 21:00Z hourly runs on 2026-12-21 (2h04m gap after 19:56Z, plus 4 initial bootstrap failures 50884348389-50885362979). Adding heartbeat.yml restored hourly runs from 22:00Z onward; failed runs remain visible in the public Actions log.",
+  },
+];
+
+export const server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
+  setCors(req, res);
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const reqUrl = req.url || "/";
+  if (req.method === "GET" && reqUrl === "/api/health") {
+    const body: HealthResponse = {
+      ok: true,
+      queueDepth: probeQueue.length,
+      activeProbes,
+      fundingMode: RESERVE_SECRET_KEY ? "prefunded_reserve" : "friendbot_with_backoff",
+    };
+    sendJson(res, 200, body);
+    return;
+  }
+
+  if (req.method === "GET" && reqUrl === "/api/stats") {
+    const body: StatsResponse = {
+      ...stats,
+      queueDepth: probeQueue.length,
+      activeProbes,
+      fundingMode: RESERVE_SECRET_KEY ? "prefunded_reserve" : "friendbot_with_backoff",
+      limits: {
+        maxBytes: MAX_BYTES,
+        rateMaxPerMin: RATE_MAX_PER_MIN,
+        maxQueueDepth: MAX_QUEUE_DEPTH,
+      },
+    };
+    sendJson(res, 200, body);
+    return;
+  }
+
+  if (req.method === "GET" && reqUrl === "/api/proof-history") {
+    void fetchProofBranchHistory().then((runs) => {
+      const body: ProofHistoryResponse = {
+        repo: PROOF_REPO,
+        branch: "proof",
+        runs,
+        failedIncidents: FAILED_INCIDENTS,
+      };
+      sendJson(res, 200, body);
+    });
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl === "/api/try-one-minute") {
+    const ip = req.socket.remoteAddress || "unknown";
+    if (!checkTryOneMinuteRate(ip)) {
+      const err: ApiErrorResponse = {
+        error: "Rate limit exceeded for /api/try-one-minute (max 1/min per IP, 1 concurrent)",
+      };
+      sendJson(res, 429, err, { "Retry-After": "60" });
+      return;
+    }
+    tryOneMinuteInFlight = true;
+    void (async () => {
+      try {
+        const kp = Keypair.random();
+        const fb = await fetch(`${FRIENDBOT_URL}/?addr=${kp.publicKey()}`);
+        const rpcSrv = new rpc.Server(RPC_URL);
+        const m0 = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "m0-proof.json"), "utf8")) as {
+          trojanSeparation: { multiActor: { trojanProbeTx: string } };
+        };
+        const s1Path = path.join(ROOT_DIR, "s1-exit-proof.json");
+        const s1 = fs.existsSync(s1Path)
+          ? (JSON.parse(fs.readFileSync(s1Path, "utf8")) as { txs?: { exitWhilePendingTimelock?: string } })
+          : null;
+        const rejectTx = m0.trojanSeparation.multiActor.trojanProbeTx;
+        const exitTx = s1?.txs?.exitWhilePendingTimelock ?? null;
+        const [r1, r2] = await Promise.all([
+          rpcSrv.getTransaction(rejectTx),
+          exitTx ? rpcSrv.getTransaction(exitTx) : Promise.resolve(null),
+        ]);
+        const body: TryOneMinuteResponse = {
+          ok: true,
+          builtInTestWallet: kp.publicKey(),
+          friendbotFunded: fb.ok,
+          trojanRejectedTx: rejectTx,
+          trojanRejectedStatus: r1.status,
+          ownerExitDuringTimelockTx: exitTx,
+          ownerExitStatus: r2?.status ?? null,
+        };
+        sendJson(res, 200, body);
+      } catch (e: unknown) {
+        const err: ApiErrorResponse = { ok: false, error: e instanceof Error ? e.message : String(e) };
+        sendJson(res, 502, err);
+      } finally {
+        tryOneMinuteInFlight = false;
+      }
+    })();
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl === "/api/probe") {
+    const ip = req.socket.remoteAddress || "unknown";
+    if (!checkRate(ip)) {
+      const err: ApiErrorResponse = { error: "Rate limit exceeded (max 3 probes/min)" };
+      sendJson(res, 429, err, { "Retry-After": "60" });
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let aborted = false;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_BYTES) {
+        aborted = true;
+        const err: ApiErrorResponse = { error: `WASM exceeds ${MAX_BYTES} byte limit` };
+        sendJson(res, 413, err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (aborted) return;
+      void (async () => {
+        const buf = Buffer.concat(chunks);
+        if (buf.length < 8 || buf[0] !== 0x00 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) {
+          const err: ApiErrorResponse = { error: "Invalid WASM magic header" };
+          sendJson(res, 400, err);
+          return;
+        }
+        try {
+          await acquireProbeSlot();
+        } catch (e: unknown) {
+          const status = e instanceof HttpError ? e.statusCode : 503;
+          const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
+          sendJson(res, status, err, { "Retry-After": "15" });
+          return;
+        }
+        try {
+          const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+          const sourceRepo = parseSourceRepoFromWasm(buf);
+          const gh = sourceRepo ? await checkGithubAttestation(sourceRepo, sha256) : { attested: false, count: 0 };
+
+          const liveProbe = await runLiveTestnetProbe(buf);
+          const verdict: ProbeVerdict = !liveProbe.multiActorResult.passed
+            ? "REJECTED_MULTI_ACTOR_CANARY"
+            : gh.attested
+            ? "PASSED_CANARY_AND_SEP55"
+            : "PASSED_CANARY_UNATTESTED_SEP55";
+
+          stats.totalProbed++;
+          if (verdict.startsWith("REJECTED")) stats.rejected++;
+          else stats.passed++;
+
+          const entry: ProbeResponse = {
+            at: new Date().toISOString(),
+            sha256,
+            bytes: buf.length,
+            sourceRepo,
+            sep55Attested: gh.attested,
+            verdict,
+            liveProbe,
+          };
+          stats.recent.unshift(entry);
+          stats.recent = stats.recent.slice(0, 10);
+
+          sendJson(res, 200, entry);
+        } catch (e: unknown) {
+          const status = e instanceof HttpError ? e.statusCode : 502;
+          const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
+          sendJson(res, status, err);
+        } finally {
+          releaseProbeSlot();
+        }
+      })();
+    });
+    return;
+  }
+
+  if (req.method === "GET" && serveStaticWeb(reqUrl, res)) {
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not found");
+});
+
+if (require.main === module) {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(
+      `Drydock live Testnet probe server (TS) listening on http://0.0.0.0:${PORT} (max=${MAX_BYTES}B, rate=${RATE_MAX_PER_MIN}/min)`
+    );
+  });
+}
