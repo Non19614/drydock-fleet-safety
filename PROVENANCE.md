@@ -20,3 +20,14 @@
   - `ed25519-dalek` / `fips204` (dev-dependencies) — BSD-3-Clause / MIT
 - **Synthetic Fixtures:** All trojan contracts (`v2_trojan`, `account-fleet-v2-trojan`, `account-fleet-v2-probe-aware-trojan`, and the 31 matrix variants, including 15 written by a separate AI agent) are **labelled synthetic test fixtures** written for this repository.
 - **No Third-Party Contract Code Copied:** All contracts in `fleet-safety/contracts/` are original implementations.
+- **Official Rules Reference (Verbatim Quotes, Last updated December 9, 2026 — `https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules`):**
+  - **Submission period & hackathon-period work (Sections 2 & 4):**
+    > "Submissions open on December 14, 2026 and close on December 29, 2026 at the deadline shown on the Hackathon page. The DoraHacks countdown is the official clock. Late submissions are not accepted."
+    > "Only work done during the submission period is scored. Your repository as it stood at the deadline is what gets judged."
+  - **Team size (Sections 3, 6 & 7 — no numeric cap stated):**
+    > "You can enter on your own or as part of a team if, both when you enter and when a prize is paid:"
+    > "Prizes are awarded per project, not per person. A winning project's full prize goes to its payee (Section 7), and the team is responsible for sharing it."
+    > "Each winning project names one team member as its payee. Solo entrants are their own payee."
+  - **Multiple projects / accounts (Sections 4 & 5 — no explicit ban on two projects from one account, strict ban on multiple accounts):**
+    > "Each project can win only one prize."
+    > "Any attempt to manipulate the judging disqualifies the project. This includes hidden or misleading content meant to influence how a submission is evaluated, fake or borrowed on-chain evidence, and using several accounts."
