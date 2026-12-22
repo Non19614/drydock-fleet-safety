@@ -1,11 +1,9 @@
 import { useRef, useState } from "react";
 import { API_BASE, MAX_WASM_BYTES } from "../config";
 import { ExplorerLink, HashChip, Loader, Pill, RejectedStamp, useToast } from "../components";
-import type { ApiErrorResponse, ProbeResponse, TryOneMinuteResponse } from "../../shared/types";
+import type { ApiErrorResponse, ProbeResponse, TryOneMinuteJob } from "../../shared/types";
 import type { useServer } from "../App";
 import { BootCard } from "../boot";
-
-const STEPS = ["Fund throwaway testnet accounts", "Deploy a fresh fleet", "Stage the bad update", "Run the multi-user check", "Try the early promote and owner exit"];
 
 function Header({ srv }: { srv: ReturnType<typeof useServer> }) {
   return (
@@ -26,40 +24,49 @@ function Header({ srv }: { srv: ReturnType<typeof useServer> }) {
 export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState(0);
-  const [res, setRes] = useState<TryOneMinuteResponse | null>(null);
+  const [job, setJob] = useState<TryOneMinuteJob | null>(null);
+  const res = job?.result ?? null;
   const [file, setFile] = useState<File | null>(null);
   const [over, setOver] = useState(false);
   const [pBusy, setPBusy] = useState(false);
   const [pRes, setPRes] = useState<ProbeResponse | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const timers = useRef<number[]>([]);
 
   const fail = (m: string) => toast("err", m);
 
   async function runLive(): Promise<void> {
     if (!navigator.onLine) return fail("You're offline. Reconnect to run the live check.");
     setBusy(true);
-    setRes(null);
-    setStep(1);
-    timers.current.forEach((t) => window.clearTimeout(t));
-    [1, 2, 3, 4].forEach((n) => timers.current.push(window.setTimeout(() => setStep(n + 1), n * 7000)));
-    const ctrl = new AbortController();
-    const t = window.setTimeout(() => ctrl.abort(), 60_000);
+    setJob(null);
     try {
-      const r = await fetch(`${API_BASE}/api/try-one-minute`, { method: "POST", signal: ctrl.signal });
-      if (r.status === 429) return fail(`Rate limit: 1 run per minute per visitor. Retry in ${r.headers.get("Retry-After") ?? "60"}s.`);
-      if (r.status >= 500) return fail("The server is waking up or busy. Retry in a minute.");
-      const j = (await r.json()) as TryOneMinuteResponse | ApiErrorResponse;
-      if (!r.ok || !("ok" in j) || !j.ok) return fail(("error" in j && j.error) || `Request failed (HTTP ${r.status})`);
-      setRes(j);
-      setStep(6);
-      toast("ok", "Live check finished. Every link is a real testnet transaction.");
+      const r = await fetch(`${API_BASE}/api/try-one-minute`, { method: "POST" });
+      if (r.status === 429) return fail(`Rate limit: one run at a time, one per minute. Retry in ${r.headers.get("Retry-After") ?? "60"}s.`);
+      const start = (await r.json()) as { ok?: boolean; jobId?: string; error?: string };
+      if (!r.ok || !start.jobId) return fail(start.error || `Could not start the run (HTTP ${r.status})`);
+      const began = Date.now();
+      let misses = 0;
+      while (Date.now() - began < 240_000) {
+        await new Promise((res2) => window.setTimeout(res2, 1500));
+        try {
+          const pr = await fetch(`${API_BASE}/api/try-one-minute/${start.jobId}`, { cache: "no-store" });
+          if (pr.status === 404) return fail("The run was lost (the server restarted). Start it again.");
+          const j = (await pr.json()) as TryOneMinuteJob | ApiErrorResponse;
+          if (!pr.ok || !("steps" in j)) throw new Error("bad poll");
+          misses = 0;
+          setJob(j);
+          if (j.status === "done") {
+            toast("ok", "Live check finished. Every link is a real testnet transaction.");
+            return;
+          }
+          if (j.status === "failed") return fail(j.error || "The live run failed on testnet. Try again in a minute.");
+        } catch {
+          if (++misses >= 6) return fail("Lost contact with the server while the run was going. Try again.");
+        }
+      }
+      fail("The run took longer than expected. Try again in a minute.");
     } catch {
-      fail("The server is waking up. Retry in about a minute.");
+      fail("Could not reach the server. It may still be waking up. Try again in a minute.");
     } finally {
-      window.clearTimeout(t);
-      timers.current.forEach((x) => window.clearTimeout(x));
       setBusy(false);
     }
   }
@@ -93,35 +100,43 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card" aria-labelledby="one">
           <span className="eyebrow">Option 1</span>
-          <h2 id="one" style={{ fontSize: "1.5rem", margin: "8px 0 8px", letterSpacing: "-0.02em" }}>One-minute live check</h2>
-          <p className="muted" style={{ fontSize: "0.92rem" }}>Drydock deploys a new fleet, stages a known bad update and runs the multi-user check. About a minute.</p>
+          <h2 id="one" style={{ fontSize: "1.5rem", margin: "8px 0 8px", letterSpacing: "-0.02em" }}>Live check on testnet</h2>
+          <p className="muted" style={{ fontSize: "0.92rem" }}>Drydock deploys a new fleet, stages a known bad update and runs the multi-user check, all on Stellar testnet. It takes about 100 seconds, and the transactions are new every time.</p>
           <div style={{ marginTop: 18 }}>
             <button type="button" className="btn primary" onClick={() => void runLive()} disabled={busy || !srv.ready}>{busy ? <><span className="spinner-dot" /> Running</> : srv.ready ? "Run the live check" : "Waiting for the server…"}</button>
           </div>
-          {busy || res ? (
+          {busy || job ? (
             <div className="prog" aria-live="polite">
-              {STEPS.map((s, i) => (
-                <div key={s} className={`p ${step > i ? "on" : ""} ${step > i + 1 || step === 6 ? "done" : ""}`}>
-                  <span className="ck">{step > i + 1 || step === 6 ? "✓" : ""}</span>
-                  <span>{s}</span>
-                  <span className="dim" style={{ fontSize: "0.72rem" }}>{step === i + 1 && busy ? "working" : ""}</span>
+              {(job?.steps ?? []).map((st) => (
+                <div key={st.id} className={`p ${st.status !== "pending" ? "on" : ""} ${st.status === "done" ? "done" : ""}`}>
+                  <span className="ck">{st.status === "done" ? "✓" : st.status === "failed" ? "!" : st.status === "running" ? <span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /> : ""}</span>
+                  <span>{st.label}{st.tx ? <> · <ExplorerLink hash={st.tx} /></> : null}</span>
+                  <span className="dim" style={{ fontSize: "0.72rem" }}>{st.ms ? `${(st.ms / 1000).toFixed(1)}s` : st.status === "running" ? "working" : ""}</span>
                 </div>
               ))}
-              <p className="dim" style={{ fontSize: "0.74rem" }}>Step timing is an estimate while the server works. The results below are real.</p>
+              {!job ? <div className="p on"><span className="ck"><span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /></span><span>Starting the run on the server</span><span /></div> : null}
+              <p className="dim" style={{ fontSize: "0.74rem" }}>Each step turns green when its transaction is confirmed on testnet{job ? ` · ${Math.round(job.elapsedMs / 1000)}s elapsed` : ""}.</p>
             </div>
           ) : null}
           {busy && !res ? <Loader label="Running the live check" /> : null}
           {res ? (
             <div className="stack" style={{ marginTop: 16 }}>
-              <div className="verdict bad">
-                <RejectedStamp tx={res.trojanRejectedTx} />
-                <div><b>The bad update was rejected.</b><div className="muted" style={{ fontSize: "0.86rem" }}>Status: {res.trojanRejectedStatus}</div></div>
+              <div className={`verdict ${res.multiActorResult.passed ? "ok" : "bad"}`}>
+                {res.multiActorResult.passed ? null : <RejectedStamp tx={res.trojanRejectedTx} />}
+                <div>
+                  <b>{res.multiActorResult.passed ? "The bad update passed. That is unexpected." : "The bad update was rejected."}</b>
+                  <div className="muted" style={{ fontSize: "0.86rem" }}>The naive check {res.naiveResult.passed ? "passed it" : "rejected it"}. The multi-user check {res.multiActorResult.passed ? "passed it" : `rejected it (code ${res.multiActorResult.failureCode})`}. Finished in {Math.round(res.elapsedMs / 1000)}s.</div>
+                </div>
               </div>
               <dl className="kv">
-                <dt>Rejection</dt><dd><ExplorerLink hash={res.trojanRejectedTx} /></dd>
-                <dt>Owner exit</dt><dd>{res.ownerExitDuringTimelockTx ? <ExplorerLink hash={res.ownerExitDuringTimelockTx} /> : <span className="dim">not run</span>}</dd>
+                <dt>Candidate upload</dt><dd><ExplorerLink hash={res.txs.uploadCandidate} /></dd>
+                <dt>Naive check</dt><dd><ExplorerLink hash={res.txs.naiveProbe} /></dd>
+                <dt>Multi-user check</dt><dd><ExplorerLink hash={res.trojanRejectedTx} /></dd>
+                <dt>{job?.steps.find((x) => x.id === "exit")?.label ?? "Owner exit"}</dt><dd>{res.ownerExitDuringTimelockTx ? <ExplorerLink hash={res.ownerExitDuringTimelockTx} /> : <span className="dim">not run</span>}</dd>
+                <dt>Fleet manager</dt><dd><ExplorerLink hash={res.disposableManagers.multiActor} kind="contract" /></dd>
+                <dt>Prod vault</dt><dd>{res.prodVaultId ? <ExplorerLink hash={res.prodVaultId} kind="contract" /> : <span className="dim">not deployed</span>}</dd>
                 <dt>Test wallet</dt><dd><HashChip value={res.builtInTestWallet} /></dd>
-                <dt>Funding</dt><dd>{res.friendbotFunded ? "Friendbot (testnet)" : "Reserve account"}</dd>
+                <dt>Funding</dt><dd>{res.fundingSource === "friendbot" ? "Friendbot (testnet)" : "Prefunded testnet reserve"}</dd>
               </dl>
             </div>
           ) : null}

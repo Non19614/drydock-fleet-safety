@@ -169,7 +169,7 @@ export function Landing() {
           <div className="cta-card">
             <div>
               <h2>Try it, break it, check it on-chain.</h2>
-              <p style={{ marginTop: 10, opacity: 0.8 }}>Upload a WASM, run the one-minute live check, or open the judge guide.</p>
+              <p style={{ marginTop: 10, opacity: 0.8 }}>Upload a WASM, run the live testnet check, or open the judge guide.</p>
             </div>
             <div className="row">
               <a className="btn" href={href("/app/probe")}>Open the app</a>
