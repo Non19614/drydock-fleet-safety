@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-22T19:14:41.991Z",
+  "method": "Prices the token-unit totals in hubble-exposure-c-resolved.json (measured 2026-12-22 from Hubble/mainnet) at a live spot price. This is current exposure, not a realized loss.",
+  "source": {
+    "tokenAmounts": "hubble-exposure-c-resolved.json",
+    "measuredAt": "2026-12-22T16:15:10.022Z",
+    "priceSource": "CoinGecko simple/price API (https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=usd)",
+    "priceAsOf": "2026-12-22T19:13:47.000Z"
+  },
+  "xlm": {
+    "amount": 59678971.1383146,
+    "priceUsd": 0.110813,
+    "valueUsd": 6613205.828750055
+  },
+  "usdc": {
+    "amount": 19709793.962976,
+    "priceUsd": 1,
+    "valueUsd": 19709793.962976
+  },
+  "totalUsd": 26322999.791726056
+}
