@@ -3,14 +3,16 @@ services:
     name: drydock-probe-api
     runtime: node
     plan: free
-    buildCommand: npm ci --omit=dev
-    startCommand: node web/server.cjs
+    buildCommand: npm ci && npm run build:server
+    startCommand: npm run start:server
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: PORT
         value: "3085"
       - key: CORS_ORIGIN
-        value: "https://drydock-fleet-safety.vercel.app"
+        value: "https://non19614.github.io"
       - key: MAX_WASM_BYTES
         value: "65536"
       - key: RATE_MAX_PER_MIN

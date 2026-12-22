@@ -5,6 +5,7 @@ export const API_BASE: string = (
 
 export const EXPLORER_TX = "https://stellar.expert/explorer/testnet/tx/";
 export const EXPLORER_CONTRACT = "https://stellar.expert/explorer/testnet/contract/";
+export const HORIZON_TX = "https://horizon-testnet.stellar.org/transactions/";
 export const REPO_URL = "https://github.com/Non19614/drydock-fleet-safety";
 export const REPO_BLOB = `${REPO_URL}/blob/main/`;
 export const MAX_WASM_BYTES = 64 * 1024;

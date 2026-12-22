@@ -1,0 +1,4 @@
+Fonts bundled with the Drydock demo UI:
+- Mona Sans (GitHub), SIL Open Font License 1.1
+- JetBrains Mono (JetBrains), SIL Open Font License 1.1
+Both are free to use and redistribute under the OFL. Full license texts: https://openfontlicense.org
