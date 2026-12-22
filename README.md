@@ -192,17 +192,35 @@ Upgrade safety is not a new idea. Here is what already exists and where Drydock 
 
 What I did not find: a gate that runs the candidate as a second, non-admin account before promotion, on Stellar. That is the gap the "usual self-test" row in the table above measures.
 
+## Gating a contract you didn't write
+
+Everything above is Drydock's own fleet, built around its CAP-0085 manager. A fair question: can it gate a contract someone else already wrote, one that upgrades a different way?
+
+I tried it on OpenZeppelin's Stellar `Upgradeable` module (`stellar-contract-utils 0.8.0`). Gating an existing vault takes 20 lines (17 in `src/lib.rs`, 3 in `Cargo.toml`) plus a one-time handoff of three transactions. Full write-up: [docs/INTEGRATE.md](docs/INTEGRATE.md).
+
+I got the handoff wrong the first time. Granting the manager `"upgrader"` and revoking it from the admin blocks a direct upgrade, but the admin can still grant itself `"upgrader"` back and skip Drydock entirely, because nothing had taken the admin role itself away. The fix is a third step: the admin renounces its own `AccessControl` admin role. After that, `get_admin()` returns nothing, so no one can ever mint a new `"upgrader"` again, while the manager keeps the role it already holds. It costs you something: renouncing is permanent, so you can't later hand the gate to a different manager without OpenZeppelin's own two-step transfer instead, which this demo doesn't build.
+
+All on Stellar testnet, Horizon-confirmed, after the renounce fix:
+- Manager granted `"upgrader"`, admin revoked, admin renounced ([grant](https://stellar.expert/explorer/testnet/tx/f0fa6aec9972b6d97277aca767f23398318fd4c5e35056623e681d52e5caab93), [revoke](https://stellar.expert/explorer/testnet/tx/3da618f854e6623fd8f63daa46afd59641eb75101bdbbd9a0ed345e27c9450b9), [renounce](https://stellar.expert/explorer/testnet/tx/f2d4fde9442ad27cf5d1f82f2a6610095e30bafb40bfd05e659ad94b7ceaa9db))
+- Direct admin upgrade blocked, and re-granting `"upgrader"` to itself blocked too (`Error(Contract, #2000)`, both)
+- A legitimate upgrade went through Drydock's gates and landed ([promote](https://stellar.expert/explorer/testnet/tx/bec9b091e2690f241929e948314df1395f57984a0a3fb4563d2f53a8ae5d00b5), `version() == 2`, balance preserved)
+- A labelled synthetic trojan with a hidden sweep: the real-user test did not catch it, same honest admission as everywhere in this README (its `deposit`/`withdraw` are honest). It was stopped later, by the timelock, the owner's exit, and the guardian veto ([veto](https://stellar.expert/explorer/testnet/tx/f0dcdb1fd9fd41f139b7bc760ef434d0865ab080298dbdeaa578c1f98ee7a88e))
+
+Rows in [JUDGES.md](JUDGES.md). One thing I kept separate: the manager method this needed (`promote_upgradeable`) sits behind a cargo feature that's off by default, so the canonical, attested `fleet_manager.wasm` — the one CI checks against the live contract on every push — never contains it.
+
 ## What it costs
 
-On testnet, for 50 members:
+Numbers from `node scripts/fleet-scaling.cjs`, measured live on Stellar testnet at fleet sizes 5, 20, 50 and 100 ([raw proof](fleet-scaling-proof.json)).
 
-| | Fee (stroops) | CPU instructions |
+| | CPU instructions | Transactions |
 | :--- | :---: | :---: |
-| The promote step, all 50 at once | 6,268 | 1,478,314 |
-| Upgrading the 50 one by one | 197,300 | 27,540,100 |
-| The whole gated first run (stage, probe, attest, promote) | 544,183 | 11,399,975 |
+| The promote step, any fleet size from 5 to 100 | 1,478,314 (flat) | 1 |
+| The whole gated first run (stage, probe, attest, promote), any fleet size | about 11.4M (flat) | 4 |
+| Upgrading members one by one | 778,174 per member | 1 per member |
 
-The promote step is about 31 times cheaper than 50 separate upgrades. The first full gated run costs more than 50 separate upgrades, mostly one-time storage. For small fleets the batch route loses on fees (at 5 members it does). The money saved is not the point. The point is that the upgrade can be tested first.
+The promote step costs the same whether the fleet has 5 members or 100, because it moves one pointer, not every contract. By instruction count, promoting beats two separate upgrades; the full gated run, one-time probe and attestation included, beats separate upgrades past about 15 members. I only ran the one-by-one comparison live at 5 members and multiplied it for the larger rows; `fleet-scaling-proof.json` marks each row `measured-live` or `extrapolated` so you don't have to take my word for which is which.
+
+I'm leaving fee amounts out of this table on purpose. Testnet storage rent moves fast and it is not a small effect: a live check on this site cost about 421 XLM in testnet money a few hours before I wrote this line, and about 4 XLM an hour after that, same code, same fleet, no change on my end. Soroban's rent fee depends on how full the network's state is against a target size, and that number swings. The live check funds itself off the current rate instead of a fixed guess, so if it tells you it's busy, that's usually rent, not a bug. Any fee number I could put in this table would most likely be stale by the time you read it.
 
 ## What is real and what is not
 
