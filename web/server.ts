@@ -31,7 +31,12 @@ import type {
   ProofBranchCommit,
   ProofHistoryResponse,
   StatsResponse,
+  TryOneMinuteAccepted,
+  TryOneMinuteJob,
   TryOneMinuteResponse,
+  TryOneMinuteStep,
+  TryOneMinuteStepId,
+  TryOneMinuteStepStatus,
 } from "./shared/types.js";
 
 interface Sep55VerifierModule {
@@ -185,6 +190,41 @@ const tryOneMinIpHits = new Map<string, number[]>();
 let tryOneMinuteInFlight = false;
 const TRY_ONE_MIN_WINDOW_MS = 60_000;
 const TRY_ONE_MIN_MAX_PER_MIN = Number(process.env.TRY_ONE_MIN_MAX_PER_MIN || 1);
+const TRY_ONE_MIN_JOB_TTL_MS = 15 * 60 * 1000;
+const TRY_ONE_MIN_MAX_JOBS = 20;
+
+interface StoredTryOneMinuteJob {
+  id: string;
+  createdAt: number;
+  finishedAt?: number;
+  status: "running" | "done" | "failed";
+  steps: TryOneMinuteStep[];
+  result?: TryOneMinuteResponse;
+  error?: string;
+}
+
+const tryOneMinuteJobs = new Map<string, StoredTryOneMinuteJob>();
+
+function pruneTryOneMinuteJobs(): void {
+  const now = Date.now();
+  for (const [id, job] of tryOneMinuteJobs.entries()) {
+    if (now - job.createdAt > TRY_ONE_MIN_JOB_TTL_MS) {
+      tryOneMinuteJobs.delete(id);
+    }
+  }
+  while (tryOneMinuteJobs.size > TRY_ONE_MIN_MAX_JOBS) {
+    const oldestKey = tryOneMinuteJobs.keys().next().value;
+    if (!oldestKey) break;
+    tryOneMinuteJobs.delete(oldestKey);
+  }
+}
+
+function recordTryOneMinuteHit(ip: string): void {
+  const now = Date.now();
+  const arr = (tryOneMinIpHits.get(ip) || []).filter((t) => now - t < TRY_ONE_MIN_WINDOW_MS);
+  arr.push(now);
+  tryOneMinIpHits.set(ip, arr);
+}
 
 function checkTryOneMinuteRate(ip: string): boolean {
   if (tryOneMinuteInFlight) return false;
@@ -301,101 +341,191 @@ async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefun
   return "friendbot";
 }
 
+export type StepProgressCallback = (
+  id: TryOneMinuteStepId,
+  status: TryOneMinuteStepStatus,
+  tx?: string,
+  ms?: number
+) => void;
+
 export async function runLiveTestnetProbe(
   candidateWasmBuf: Buffer,
-  options: { includeOwnerExit?: boolean } = {}
+  options: { includeOwnerExit?: boolean; onStep?: StepProgressCallback } = {}
 ): Promise<LiveProbeDetails> {
+  const step = options.onStep ?? (() => undefined);
   const admin = Keypair.random();
   const alice = Keypair.random();
   const dummyPqPk = Buffer.alloc(1312, 7);
   const dummyAttPk = Buffer.alloc(32, 9);
   const dummyRepoHash = Buffer.alloc(32, 5);
 
-  const fundingSource = await fundAccounts(admin.publicKey(), alice.publicKey());
+  // Step 1: fund
+  let t0 = Date.now();
+  step("fund", "running");
+  let fundingSource: "prefunded_reserve" | "friendbot";
+  try {
+    fundingSource = await fundAccounts(admin.publicKey(), alice.publicKey());
+    step("fund", "done", undefined, Date.now() - t0);
+  } catch (e) {
+    step("fund", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
 
-  const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
-  const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
-
-  const upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }));
-  const upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }));
-  const upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }));
+  // Step 2: upload
+  t0 = Date.now();
+  step("upload", "running");
+  let upV1: SendOpResult;
+  let upMgr: SendOpResult;
+  let upCand: SendOpResult;
+  let upV2Good: SendOpResult | undefined;
+  try {
+    const v1Buf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v1.wasm"));
+    const mgrBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/fleet_manager.wasm"));
+    upV1 = await sendOp("upload_v1", admin, Operation.uploadContractWasm({ wasm: v1Buf }));
+    upMgr = await sendOp("upload_mgr", admin, Operation.uploadContractWasm({ wasm: mgrBuf }));
+    upCand = await sendOp("upload_candidate", admin, Operation.uploadContractWasm({ wasm: candidateWasmBuf }));
+    if (options.includeOwnerExit) {
+      const v2GoodBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_good.wasm"));
+      upV2Good = await sendOp("upload_v2_good", admin, Operation.uploadContractWasm({ wasm: v2GoodBuf }));
+    }
+    step("upload", "done", upCand.hash, Date.now() - t0);
+  } catch (e) {
+    step("upload", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
 
   const wV1 = upV1.retval as Buffer;
   const wMgr = upMgr.retval as Buffer;
   const wCand = upCand.retval as Buffer;
 
-  const deployMgr = (label: string, mode: number): Promise<SendOpResult> =>
-    sendOp(
-      label,
+  // Step 3: deploy managers + bootstrap canaries
+  t0 = Date.now();
+  step("deploy", "running");
+  let depNaive: SendOpResult;
+  let depMulti: SendOpResult;
+  let naiveId: string;
+  let multiId: string;
+  let naiveMgr: StellarSdk.Contract;
+  let multiMgr: StellarSdk.Contract;
+  try {
+    const timelockSecs = options.includeOwnerExit ? 60 : 0;
+    const deployMgr = (label: string, mode: number): Promise<SendOpResult> =>
+      sendOp(
+        label,
+        admin,
+        Operation.createCustomContract({
+          address: new Address(admin.publicKey()),
+          wasmHash: wMgr,
+          salt: crypto.randomBytes(32),
+          constructorArgs: [
+            scAddr(admin.publicKey()),
+            scAddr(XLM_SAC),
+            scBytes(wV1),
+            scU32(mode),
+            scU64(timelockSecs),
+            xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
+            scU32(1),
+            scBytes(dummyAttPk),
+            scBytes(dummyRepoHash),
+            scBool(false),
+          ],
+        })
+      );
+
+    depNaive = await deployMgr("deploy_naive_mgr", 0);
+    depMulti = await deployMgr("deploy_multi_mgr", 1);
+    naiveId = String(depNaive.retval);
+    multiId = String(depMulti.retval);
+    naiveMgr = new Contract(naiveId);
+    multiMgr = new Contract(multiId);
+
+    await sendOp(
+      "boot_naive",
       admin,
-      Operation.createCustomContract({
-        address: new Address(admin.publicKey()),
-        wasmHash: wMgr,
-        salt: crypto.randomBytes(32),
-        constructorArgs: [
-          scAddr(admin.publicKey()),
-          scAddr(XLM_SAC),
-          scBytes(wV1),
-          scU32(mode),
-          scU64(0),
-          xdr.ScVal.scvVec([scBytes(dummyPqPk)]),
-          scU32(1),
-          scBytes(dummyAttPk),
-          scBytes(dummyRepoHash),
-          scBool(false),
-        ],
-      })
+      naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0))
     );
+    await sendOp(
+      "boot_multi",
+      admin,
+      multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
+    );
+    step("deploy", "done", depMulti.hash, Date.now() - t0);
+  } catch (e) {
+    step("deploy", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
 
-  const depNaive = await deployMgr("deploy_naive_mgr", 0);
-  const depMulti = await deployMgr("deploy_multi_mgr", 1);
-  const naiveId = String(depNaive.retval);
-  const multiId = String(depMulti.retval);
-  const naiveMgr = new Contract(naiveId);
-  const multiMgr = new Contract(multiId);
+  // Step 4: naive stage + probe
+  t0 = Date.now();
+  step("naive", "running");
+  let naiveStage: SendOpResult;
+  let naiveProbe: SendOpResult;
+  try {
+    naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)));
+    naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"));
+    step("naive", "done", naiveProbe.hash, Date.now() - t0);
+  } catch (e) {
+    step("naive", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
 
-  await sendOp(
-    "boot_naive",
-    admin,
-    naiveMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(10_000_000), scI128(0))
-  );
-  await sendOp(
-    "boot_multi",
-    admin,
-    multiMgr.call("bootstrap_canary", scBytes(crypto.randomBytes(32)), scI128(0), scI128(0))
-  );
+  // Step 5: multi-actor stage + probe
+  t0 = Date.now();
+  step("multi", "running");
+  let multiStage: SendOpResult;
+  let multiProbe: SendOpResult;
+  try {
+    multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)));
+    multiProbe = await sendOp(
+      "probe_multi_actor",
+      alice,
+      multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
+    );
+    step("multi", "done", multiProbe.hash, Date.now() - t0);
+  } catch (e) {
+    step("multi", "failed", undefined, Date.now() - t0);
+    throw e;
+  }
 
-  const naiveStage = await sendOp("stage_naive", admin, naiveMgr.call("stage_canary", scBytes(wCand)));
-  const multiStage = await sendOp("stage_multi", admin, multiMgr.call("stage_canary", scBytes(wCand)));
-
-  const naiveProbe = await sendOp("probe_naive", admin, naiveMgr.call("probe_naive"));
-  const multiProbe = await sendOp(
-    "probe_multi_actor",
-    alice,
-    multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(25_000_000), scI128(30_000_000))
-  );
-
+  // Step 6: deploy prod vault, arm real 60s PendingPromotion on v2_good, then owner exits under unchanged v1 BEFORE timelock ends
   let prodVaultId: string | undefined;
   let ownerExit: SendOpResult | undefined;
-  if (options.includeOwnerExit) {
-    const depProd = await sendOp(
-      "deploy_prod_vault",
-      admin,
-      multiMgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
-    );
-    const deployedList = depProd.retval as string[];
-    prodVaultId = String(deployedList[0] || "");
-    const prodVault = new Contract(prodVaultId);
-    await sendOp(
-      "owner_deposit_v1",
-      alice,
-      prodVault.call("deposit", scAddr(alice.publicKey()), scI128(25_000_000))
-    );
-    ownerExit = await sendOp(
-      "owner_exit_v1",
-      alice,
-      prodVault.call("withdraw", scAddr(alice.publicKey()), scI128(25_000_000))
-    );
+  if (options.includeOwnerExit && upV2Good) {
+    t0 = Date.now();
+    step("exit", "running");
+    try {
+      const wV2Good = upV2Good.retval as Buffer;
+      const depProd = await sendOp(
+        "deploy_prod_vault",
+        admin,
+        multiMgr.call("deploy_prod_batch", xdr.ScVal.scvVec([scBytes(crypto.randomBytes(32))]))
+      );
+      const deployedList = depProd.retval as string[];
+      prodVaultId = String(deployedList[0] || "");
+      const prodVault = new Contract(prodVaultId);
+      await sendOp(
+        "owner_deposit_v1",
+        alice,
+        prodVault.call("deposit", scAddr(alice.publicKey()), scI128(25_000_000))
+      );
+      // Arm a real PendingPromotion with 60s timelock (same sequence as s1-exit-proof.json)
+      await sendOp("stage_v2_good_timelock", admin, multiMgr.call("stage_canary", scBytes(wV2Good)));
+      await sendOp(
+        "probe_v2_good_arm_timelock",
+        alice,
+        multiMgr.call("probe_multi_actor", scAddr(alice.publicKey()), scI128(20_000_000), scI128(25_000_000))
+      );
+      // Owner withdraws full 2.5 XLM under v1 while PendingPromotion is active in the 60s timelock
+      ownerExit = await sendOp(
+        "owner_exit_during_timelock",
+        alice,
+        prodVault.call("withdraw", scAddr(alice.publicKey()), scI128(25_000_000))
+      );
+      step("exit", "done", ownerExit.hash, Date.now() - t0);
+    } catch (e) {
+      step("exit", "failed", undefined, Date.now() - t0);
+      throw e;
+    }
   }
 
   const naiveRet = (naiveProbe.retval || {}) as { passed?: boolean; failure_code?: number };
@@ -535,6 +665,27 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     return;
   }
 
+  if (req.method === "GET" && reqUrl.startsWith("/api/try-one-minute/")) {
+    pruneTryOneMinuteJobs();
+    const jobId = decodeURIComponent(reqUrl.slice("/api/try-one-minute/".length).split("?")[0] || "");
+    const job = tryOneMinuteJobs.get(jobId);
+    if (!job) {
+      const err: ApiErrorResponse = { error: "Job not found or expired" };
+      sendJson(res, 404, err);
+      return;
+    }
+    const body: TryOneMinuteJob = {
+      ok: true,
+      status: job.status,
+      elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
+      steps: job.steps,
+      ...(job.result ? { result: job.result } : {}),
+      ...(job.error ? { error: job.error } : {}),
+    };
+    sendJson(res, 200, body);
+    return;
+  }
+
   if (req.method === "POST" && reqUrl === "/api/try-one-minute") {
     const ip = req.socket.remoteAddress || "unknown";
     if (!checkTryOneMinuteRate(ip)) {
@@ -544,19 +695,49 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       sendJson(res, 429, err, { "Retry-After": "60" });
       return;
     }
+    pruneTryOneMinuteJobs();
+    const jobId = crypto.randomBytes(12).toString("hex");
+    const createdAt = Date.now();
+    const job: StoredTryOneMinuteJob = {
+      id: jobId,
+      createdAt,
+      status: "running",
+      steps: [
+        { id: "fund", label: "Fund disposable Testnet accounts", status: "pending" },
+        { id: "upload", label: "Upload vault, manager, trojan & v2 WASMs", status: "pending" },
+        { id: "deploy", label: "Deploy Naive & Multi-Actor managers", status: "pending" },
+        { id: "naive", label: "Run naive admin self-probe (fooled)", status: "pending" },
+        { id: "multi", label: "Run Drydock multi-actor probe (rejects trojan)", status: "pending" },
+        { id: "exit", label: "Arm 60s timelock & owner exits under v1", status: "pending" },
+      ],
+    };
+    tryOneMinuteJobs.set(jobId, job);
     tryOneMinuteInFlight = true;
+
+    const accepted: TryOneMinuteAccepted = { ok: true, jobId };
+    sendJson(res, 202, accepted);
+
     void (async () => {
-      const startedAt = Date.now();
       try {
         const trojanBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_trojan.wasm"));
-        const liveProbe = await runLiveTestnetProbe(trojanBuf, { includeOwnerExit: true });
+        const liveProbe = await runLiveTestnetProbe(trojanBuf, {
+          includeOwnerExit: true,
+          onStep: (id, status, tx, ms) => {
+            const target = job.steps.find((s) => s.id === id);
+            if (!target) return;
+            target.status = status;
+            if (tx !== undefined) target.tx = tx;
+            if (ms !== undefined) target.ms = ms;
+          },
+        });
         const ownerExitTx = liveProbe.txs.ownerExit || "";
         const ownerExitUrl = liveProbe.explorerLinks.ownerExit || "";
-        const body: TryOneMinuteResponse = {
+        job.finishedAt = Date.now();
+        job.result = {
           ok: true,
           live: true,
           network: liveProbe.network,
-          elapsedMs: Date.now() - startedAt,
+          elapsedMs: job.finishedAt - createdAt,
           fundingSource: liveProbe.fundingSource,
           builtInTestWallet: liveProbe.actorPublicKey,
           friendbotFunded: liveProbe.fundingSource === "friendbot",
@@ -585,12 +766,14 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
             ownerExit: ownerExitUrl,
           },
         };
-        sendJson(res, 200, body);
+        job.status = "done";
       } catch (e: unknown) {
-        const status = e instanceof HttpError ? e.statusCode : 502;
-        const err: ApiErrorResponse = { ok: false, error: e instanceof Error ? e.message : String(e) };
-        sendJson(res, status, err);
+        job.finishedAt = Date.now();
+        job.status = "failed";
+        job.error = e instanceof Error ? e.message : String(e);
       } finally {
+        // Count the rate-limit hit on completion too so there is a full 60s cooldown after finishing
+        recordTryOneMinuteHit(ip);
         tryOneMinuteInFlight = false;
       }
     })();

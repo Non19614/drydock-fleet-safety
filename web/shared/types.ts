@@ -94,6 +94,32 @@ export interface ProofHistoryResponse {
   failedIncidents: IncidentNote[];
 }
 
+export type TryOneMinuteStepId = "fund" | "upload" | "deploy" | "naive" | "multi" | "exit";
+
+export type TryOneMinuteStepStatus = "pending" | "running" | "done" | "failed";
+
+export interface TryOneMinuteStep {
+  id: TryOneMinuteStepId;
+  label: string;
+  status: TryOneMinuteStepStatus;
+  tx?: string;
+  ms?: number;
+}
+
+export interface TryOneMinuteAccepted {
+  ok: true;
+  jobId: string;
+}
+
+export interface TryOneMinuteJob {
+  ok: true;
+  status: "running" | "done" | "failed";
+  elapsedMs: number;
+  steps: TryOneMinuteStep[];
+  result?: TryOneMinuteResponse;
+  error?: string;
+}
+
 export interface TryOneMinuteResponse {
   ok: true;
   live: true;
