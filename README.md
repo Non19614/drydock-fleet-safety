@@ -158,7 +158,7 @@ The result is what I expected and not what I would like. The real-user test catc
 Also true:
 
 - The off-chain build verifier is a trusted key.
-- It has not had a professional audit. Every claim in this README was checked against its command and transaction, not against a security firm's playbook.
+- It has not had a professional audit. A structured pre-submission review did catch and fix real issues before this was submitted — a permissionless DoS path, an unbounded storage vector, and two places where a paused contract ignored the pause — logged with before/after in [AUDIT.md](AUDIT.md).
 - If three guardians lose their keys, veto and unpause freeze. There is a long-delay recovery path where any one guardian can cancel.
 
 ## Is this a real problem on Stellar?

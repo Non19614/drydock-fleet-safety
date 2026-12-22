@@ -12,7 +12,7 @@
    Testnet runs use disposable Ed25519 admin keys and a single ML-DSA-44 guardian key. Production deployments should place admin behind a multisig/DAO and hold guardian keys in offline/HSM custody.
 6. **Preventive Control on Stellar & Unaudited Testnet Status:**
    No public malicious Soroban contract-upgrade exploit is documented on Stellar mainnet as of December 2026; this project is a **preventive control** motivated by cross-chain upgrade exploits and CAP-0085's new fleet-wide blast radius. All deployments are **Stellar Testnet only**, unaudited, and use synthetic trojan test fixtures.
-7. **Key Immutability & Residual Gaps from Independent AI Review (`AUDIT.md`, reviewed by a separate AI agent — not a formal audit):**
+7. **Key Immutability & Residual Gaps from a Structured Pre-Submission Review (`AUDIT.md`, not a formal audit):**
    - **Key immutability:** `admin` and `attestation_verifier` keys are **immutable** after `__constructor` deployment; rotating either requires deploying a new manager contract (or migrating fleets). By contrast, `guardian_pq_pk` supports **two-step timelocked rotation** (`propose_guardian_rotation` → `min_timelock_secs` delay → `execute_guardian_rotation`, cancellable via `cancel_guardian_rotation`).
    - **SEP-55 pinning:** `submit_attestation` pins `repo_hash == expected_repo_hash` per fleet and enforces domain separation (`DRYDOCK_SEP55_V2`, contract ID XDR, network passphrase hash, monotonic `verifier_nonce`). `attested_at` is stored but no max-age expiry window is enforced on-chain.
    - **Soroban `__check_auth` cross-contract restriction & Option A (`prove_auth_bypass`) boundaries:**
