@@ -18,6 +18,8 @@ async function main() {
   const useArtifact = process.argv.includes("--artifact");
   const fetchIdx = process.argv.indexOf("--fetch-out");
   const fetchOut = fetchIdx !== -1 ? process.argv[fetchIdx + 1] : null;
+  const fetchFacIdx = process.argv.indexOf("--fetch-factory-out");
+  const fetchFacOut = fetchFacIdx !== -1 ? process.argv[fetchFacIdx + 1] : null;
   const freshPath = "target/wasm32v1-none/release/fleet_manager.wasm";
   const wasmPath = (!useArtifact && fs.existsSync(freshPath)) ? freshPath : "wasm/fleet_manager.wasm";
   const localMgr = fs.readFileSync(wasmPath);
@@ -31,6 +33,29 @@ async function main() {
   }
 
   assert.equal(localHash, onChainHash, `Deployed manager WASM hash does not match ${wasmPath}!`);
+
+  let factoryCheck = null;
+  if (proof.factoryId) {
+    const freshFacPath = "target/wasm32v1-none/release/fleet_factory.wasm";
+    const facPath = (!useArtifact && fs.existsSync(freshFacPath)) ? freshFacPath : "wasm/fleet_factory.wasm";
+    const localFac = fs.readFileSync(facPath);
+    const localFacHash = crypto.createHash("sha256").update(localFac).digest("hex");
+    const onChainFac = await server.getContractWasmByContractId(proof.factoryId);
+    const onChainFacHash = crypto.createHash("sha256").update(onChainFac).digest("hex");
+    if (fetchFacOut) {
+      fs.writeFileSync(fetchFacOut, onChainFac);
+    }
+    assert.equal(localFacHash, onChainFacHash, `Deployed factory WASM hash does not match ${facPath}!`);
+    factoryCheck = {
+      factoryId: proof.factoryId,
+      comparedFile: facPath,
+      fetchedOut: fetchFacOut,
+      localSha256: localFacHash,
+      onChainSha256: onChainFacHash,
+      bytes: onChainFac.length,
+    };
+  }
+
   console.log(JSON.stringify({
     verified: true,
     proofFile,
@@ -40,6 +65,7 @@ async function main() {
     localSha256: localHash,
     onChainSha256: onChainHash,
     bytes: onChainWasm.length,
+    factory: factoryCheck,
   }, null, 2));
 }
 

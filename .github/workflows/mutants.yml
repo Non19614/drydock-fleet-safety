@@ -1,0 +1,26 @@
+name: Mutation Testing (Manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cargo-mutants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --locked
+      - name: Run cargo-mutants across all 6 contract crates (property tests skipped)
+        env:
+          STELLAR_CLI_VERSION: "30.1.0"
+        run: |
+          cargo mutants \
+            -p fleet-manager -p fleet-factory -p account-fleet -p account-fleet-manager -p vault-v1 -p vault-v2-good \
+            --timeout 60 -j 4 \
+            -- -- --skip prop_ --skip s3_timelock --skip trojan --skip blind --skip holdout || true
+      - name: Upload mutants.out artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-mutants-report
+          path: mutants.out/

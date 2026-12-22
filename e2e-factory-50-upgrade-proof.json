@@ -1,13 +1,13 @@
 {
-  "checkedAt": "2026-12-22T03:11:50.334Z",
+  "checkedAt": "2026-12-22T03:44:21.009Z",
   "canonicalCiBuild": true,
-  "managerId": "CBOHCBDVJCJZHTN6MJYH5I2YQJMRN7UQ7OXF7XEYG7NHKJ3PHM6UDFIS",
-  "factoryId": "CDZJ6CB6BJKALAWADIGSDMHKGU33IERMBX63G7ZR774SK2KBBNX4SHHD",
+  "managerId": "CBB3X46BKFFHUEGITWXOXLXQORHFOHXILJ32YB2AMJ72OBDDGMHWVABK",
+  "factoryId": "CDDDZUEZCIHPGOU52EV3ECDTZIN2OKLMRMLIGMZTBLVUP6RX2DGNXWBI",
   "wasmSha256": {
     "fleet_manager": "05ae3b10a38d901f9af71896b74a2844f630c40ddcf82878a45bd65ef01711eb",
     "vault_v1": "d3f05509d9bc9f9be3dbc664beafc6454288f2625918395c91cb1bdf860c8f8f",
     "vault_v2_good": "00d43a0426f9f64b1fce9438539ccc3a66dc38a4659e95c4ca633857191bde34",
-    "fleet_factory": "113b0460b5ff649f0b280379f715e264b6200f00bb80df262e5bcd6ea3f3732f"
+    "fleet_factory": "8d69fa5566818bfbd4f3544bb619e3fa7adf8139adc919f1792481a298837974"
   },
   "factoryMemberCount": 50,
   "managerProdCount": 0,
@@ -29,7 +29,7 @@
   "costComparison50Members": {
     "singlePromoteFeeStroops": 6268,
     "singlePromoteCpuInsns": 1478314,
-    "fullGatedUpgradeFeeStroops": 541143,
+    "fullGatedUpgradeFeeStroops": 544183,
     "fullGatedUpgradeCpuInsns": 11399975,
     "standalone50FeeStroops": 197300,
     "standalone50CpuInsns": 27540100,
@@ -41,11 +41,11 @@
         "cpuInsns": 1269070
       },
       "probe": {
-        "feeStroops": 310873,
+        "feeStroops": 312716,
         "cpuInsns": 6540677
       },
       "attest": {
-        "feeStroops": 218061,
+        "feeStroops": 219258,
         "cpuInsns": 2111914
       },
       "promote": {
@@ -55,13 +55,13 @@
     }
   },
   "txs": {
-    "factoryBatch10Distinct": "5c30268968ea41c17e42551de8dddf69a962ae2937ccd4e2a00f905176cd2cfa",
-    "factoryBatch20": "127f06d6274db20b740a90b4aa19f09f7efdfa2cf69c04991d4c665f8733f174",
-    "factoryBatch19": "4cb766413d447d22d39514b770544dea98ebed221885cbf7973885dd594e4448",
-    "factoryJoin50": "618d244a3f9d6a2eea2eb734ac42c0410e0d212eec839b19a0661204de5bdd3f",
-    "managerStage": "6d01856da8fa9010dd0d566799c0d3557ba43fb589ecd507197fb904369260d0",
-    "managerProbe": "17ccb685468c089b322df356a0703fbe08e7a0648842dfacd19db700722e4433",
-    "managerAttest": "f83aebbc4923661d908a64a045018962ed75b1067aad4d8c92cec02f33bb9a5a",
-    "managerPromoteAll50": "d8299cd519cacbbc1ab37affff4afdefb5e433c0a6969728d5da96a9e9ee1cf4"
+    "factoryBatch10Distinct": "dab1ad53254f30b72b72fe16b2152d2ef2e958f9e4ba0304347300c197cfcb5e",
+    "factoryBatch20": "924da05036105ab1b270201a076a4a025f80583ed69485bc2c5bd54b27c15332",
+    "factoryBatch19": "002ff7fd05f1ebdfb76631ba8ec1240dc20aefecf9f310d3ddd0fbcc909242e9",
+    "factoryJoin50": "820401f2c4c9e367fba53bca69f254e26944b09854f9650a1b1e593793b8a0ce",
+    "managerStage": "1328ee8c5c5a512f6f6cd768a96460f541e70df941aa7fc458ecd089bd7f8cd3",
+    "managerProbe": "d534d390160a0d693a4da9b18260492fe20b238104d1266039efc3f815404349",
+    "managerAttest": "57c87faf1512c85e86e4dab7e3f4017ae0deb6bd5ac7c477abdde06ffd8c37dc",
+    "managerPromoteAll50": "778756dd6f246a2ceb4fa19fa52dc66bc6416cb3b9e53c5d0df19955866fb0b6"
   }
 }
