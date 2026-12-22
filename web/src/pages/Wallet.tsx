@@ -28,6 +28,7 @@ function StepRow({ n, title, state, children, action }: { n: number; title: stri
 export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
   const toast = useToast();
   const [wallet, setWallet] = useState<StoredWallet | null>(() => readWallet());
+  const [down, setDown] = useState(false);
   const [bal, setBal] = useState<number | null>(null);
   const [job, setJob] = useState<WalletDemoJob | null>(null);
   const [sess, setSess] = useState<WalletDemoSession | null>(null);
@@ -58,10 +59,13 @@ export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
     if (busy) return;
     setBusy(label);
+    setDown(false);
     try {
       await fn();
     } catch (e) {
-      toast("err", e instanceof Error ? e.message : "Something went wrong. Try again.");
+      const m = e instanceof Error ? e.message : "Something went wrong. Try again.";
+      if (/busy|reserve cap/i.test(m)) setDown(true);
+      toast("err", m);
     } finally {
       setBusy("");
     }
@@ -155,6 +159,13 @@ export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
       </div>
 
       {!srv.ready ? <BootCard variant="inline" /> : null}
+
+      {down ? (
+        <div className="card" role="status" style={{ borderColor: "var(--warn, #c9a227)", marginBottom: 16 }}>
+          <b>The Stellar testnet is expensive right now.</b>
+          <p className="muted" style={{ fontSize: "0.9rem", margin: "6px 0 0" }}>Writing contract state on testnet costs far more than usual at the moment, so the server pauses live runs instead of wasting funds. Nothing is broken in the contracts. You can still check the work without the server: the <a href="#/judge">Judges page</a> re-checks recorded transactions straight from Horizon, and <code>npm test</code> does the same from a clone. Live runs work again when the cost drops, so try again in a few minutes.</p>
+        </div>
+      ) : null}
 
       <section className="card stack" aria-label="Your testnet wallet and steps">
         <StepRow n={1} title="Make a testnet wallet" state={funded ? "done" : "active"}

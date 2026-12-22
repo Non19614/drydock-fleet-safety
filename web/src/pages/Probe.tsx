@@ -33,11 +33,13 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
   const [pJob, setPJob] = useState<ProbeJob | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const fail = (m: string) => toast("err", m);
+  const [down, setDown] = useState(false);
+  const fail = (m: string) => { if (/busy|reserve cap/i.test(m)) setDown(true); toast("err", m); };
 
   async function runLive(): Promise<void> {
     if (!navigator.onLine) return fail("You're offline. Reconnect to run the live check.");
     setBusy(true);
+    setDown(false);
     setJob(null);
     try {
       const r = await fetch(`${API_BASE}/api/try-one-minute`, { method: "POST" });
@@ -77,6 +79,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
     if (file.size > MAX_WASM_BYTES) return fail(`That file is ${file.size.toLocaleString()} bytes. The cap is 64 KiB.`);
     if (!navigator.onLine) return fail("You're offline. Reconnect to upload.");
     setPBusy(true);
+    setDown(false);
     setPRes(null);
     setPJob(null);
     try {
@@ -118,6 +121,12 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
     <>
       <Header srv={srv} />
       <BootCard variant="inline" />
+      {down ? (
+        <div className="card" role="status" style={{ borderColor: "var(--warn, #c9a227)", marginBottom: 16 }}>
+          <b>The Stellar testnet is expensive right now.</b>
+          <p className="muted" style={{ fontSize: "0.9rem", margin: "6px 0 0" }}>Writing contract state on testnet costs far more than usual at the moment, so the server pauses live runs instead of wasting funds. Nothing is broken in the contracts. You can still check the work without the server: the <a href="#/judge">Judges page</a> re-checks recorded transactions straight from Horizon, and <code>npm test</code> does the same from a clone. Live runs work again when the cost drops, so try again in a few minutes.</p>
+        </div>
+      ) : null}
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card" aria-labelledby="one">
           <span className="eyebrow">Option 1</span>
