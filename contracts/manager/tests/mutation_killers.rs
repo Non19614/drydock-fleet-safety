@@ -44,7 +44,7 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     // 1. Multi-Actor manager (require_attestation = true)
     let mgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &true),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk.clone()], &1u32, &ed_pk, &repo_hash, &true),
     );
     let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
 
@@ -159,7 +159,7 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     veto_msg.extend_from_slice(&0u64.to_be_bytes());
     veto_msg.extend_from_slice(&v2_good.to_array());
     let veto_sig = BytesN::from_array(&env, &pq_sk.try_sign(&veto_msg, &[]).unwrap());
-    mgr.guardian_veto(&0, &veto_sig);
+    mgr.guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig]);
     assert_eq!(mgr.guardian_nonce(), 1);
 
     let mut unp_msg = std::vec::Vec::new();
@@ -169,13 +169,16 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     unp_msg.extend_from_slice(&1u64.to_be_bytes());
     unp_msg.extend_from_slice(&v2_good.to_array());
     let unp_sig = BytesN::from_array(&env, &pq_sk.try_sign(&unp_msg, &[]).unwrap());
-    mgr.guardian_unpause(&1, &unp_sig);
+    mgr.guardian_unpause(&1, &vec![&env, 0u32], &vec![&env, unp_sig]);
     assert_eq!(mgr.guardian_nonce(), 2);
 
     // Two-step timelocked guardian key rotation (propose -> early execute rejected -> execute -> new key signs)
     let (pq_pk2_raw, pq_sk2) = ml_dsa_44::try_keygen().unwrap();
     let pq_pk2 = BytesN::from_array(&env, &pq_pk2_raw.into_bytes());
-    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+    let mut set2_bytes = soroban_sdk::Bytes::new(&env);
+    set2_bytes.extend_from_slice(&1u32.to_be_bytes());
+    set2_bytes.append(&pq_pk2.clone().into());
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&set2_bytes).into();
     let mut rot_msg = std::vec::Vec::new();
     rot_msg.extend_from_slice(b"DRYDOCK_ROTATE_GUARDIAN_V2");
     rot_msg.extend_from_slice(&tmp);
@@ -183,7 +186,7 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     rot_msg.extend_from_slice(&2u64.to_be_bytes());
     rot_msg.extend_from_slice(&pk2_hash.to_array());
     let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
-    let rot_unlock = mgr.propose_guardian_rotation(&pq_pk2, &2, &rot_sig);
+    let rot_unlock = mgr.propose_guardian_rotation(&vec![&env, pq_pk2.clone()], &1, &2, &vec![&env, 0u32], &vec![&env, rot_sig]);
     assert_eq!(rot_unlock, 10_125);
     assert_eq!(mgr.try_execute_guardian_rotation(), Err(Ok(fleet_manager::ManagerError::TimelockActive)));
     env.ledger().with_mut(|l| l.timestamp = 10_125);
@@ -197,13 +200,13 @@ fn manager_multi_actor_and_naive_full_branch_coverage() {
     veto2_msg.extend_from_slice(&3u64.to_be_bytes());
     veto2_msg.extend_from_slice(&v2_good.to_array());
     let veto2_sig = BytesN::from_array(&env, &pq_sk2.try_sign(&veto2_msg, &[]).unwrap());
-    mgr.guardian_veto(&3, &veto2_sig);
+    mgr.guardian_veto(&3, &vec![&env, 0u32], &vec![&env, veto2_sig]);
     assert!(mgr.is_paused());
 
     // 2. Naive manager (require_attestation = false)
     let nmgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::Naive, &0u64, &pq_pk, &ed_pk, &repo_hash, &false),
+        (&admin, &sac, &v1, &Mode::Naive, &0u64, &vec![&env, pq_pk], &1u32, &ed_pk, &repo_hash, &false),
     );
     let nmgr = FleetSafetyManagerClient::new(&env, &nmgr_id);
     nmgr.bootstrap_canary(&BytesN::from_array(&env, &[9u8; 32]), &10_000_000, &0);
@@ -240,13 +243,13 @@ fn cancel_guardian_rotation_happy_path_and_nonce_increment() {
 
     let mgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &false),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk], &1u32, &ed_pk, &repo_hash, &false),
     );
     let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
 
     // No pending rotation -> cancel fails with NoPendingRotation
     assert_eq!(
-        mgr.try_cancel_guardian_rotation(&0, &BytesN::from_array(&env, &[0u8; 2420])),
+        mgr.try_cancel_guardian_rotation(&0, &vec![&env, 0u32], &vec![&env, BytesN::from_array(&env, &[0u8; 2420])]),
         Err(Ok(fleet_manager::ManagerError::NoPendingRotation))
     );
 
@@ -254,7 +257,10 @@ fn cancel_guardian_rotation_happy_path_and_nonce_increment() {
     let mut tmp = std::vec![0u8; xdr_b.len() as usize];
     xdr_b.copy_into_slice(&mut tmp);
     let net_id: [u8; 32] = env.ledger().network_id().into();
-    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+    let mut set2_bytes = soroban_sdk::Bytes::new(&env);
+    set2_bytes.extend_from_slice(&1u32.to_be_bytes());
+    set2_bytes.append(&pq_pk2.clone().into());
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&set2_bytes).into();
 
     // Propose rotation at nonce=0 -> guardian_nonce becomes 1
     let mut rot_msg = std::vec::Vec::new();
@@ -264,7 +270,7 @@ fn cancel_guardian_rotation_happy_path_and_nonce_increment() {
     rot_msg.extend_from_slice(&0u64.to_be_bytes());
     rot_msg.extend_from_slice(&pk2_hash.to_array());
     let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
-    mgr.propose_guardian_rotation(&pq_pk2, &0, &rot_sig);
+    mgr.propose_guardian_rotation(&vec![&env, pq_pk2], &1, &0, &vec![&env, 0u32], &vec![&env, rot_sig]);
     assert_eq!(mgr.guardian_nonce(), 1);
 
     // Cancel rotation at nonce=1 -> guardian_nonce MUST become 2 (kills +1 -> -1 and +1 -> *1)
@@ -275,7 +281,7 @@ fn cancel_guardian_rotation_happy_path_and_nonce_increment() {
     can_msg.extend_from_slice(&1u64.to_be_bytes());
     can_msg.extend_from_slice(&pk2_hash.to_array());
     let can_sig = BytesN::from_array(&env, &pq_sk.try_sign(&can_msg, &[]).unwrap());
-    mgr.cancel_guardian_rotation(&1, &can_sig);
+    mgr.cancel_guardian_rotation(&1, &vec![&env, 0u32], &vec![&env, can_sig]);
     assert_eq!(mgr.guardian_nonce(), 2);
 
     // Pending rotation MUST be removed (even after timelock elapses, execute fails)
@@ -305,7 +311,7 @@ fn cancel_guardian_rotation_rejects_wrong_nonce_and_bad_sig() {
 
     let mgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash, &false),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk], &1u32, &ed_pk, &repo_hash, &false),
     );
     let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
 
@@ -313,7 +319,10 @@ fn cancel_guardian_rotation_rejects_wrong_nonce_and_bad_sig() {
     let mut tmp = std::vec![0u8; xdr_b.len() as usize];
     xdr_b.copy_into_slice(&mut tmp);
     let net_id: [u8; 32] = env.ledger().network_id().into();
-    let pk2_hash: BytesN<32> = env.crypto().sha256(&pq_pk2.clone().into()).into();
+    let mut set2_bytes = soroban_sdk::Bytes::new(&env);
+    set2_bytes.extend_from_slice(&1u32.to_be_bytes());
+    set2_bytes.append(&pq_pk2.clone().into());
+    let pk2_hash: BytesN<32> = env.crypto().sha256(&set2_bytes).into();
 
     // Propose rotation at nonce=0 -> expected_nonce becomes 1
     let mut rot_msg = std::vec::Vec::new();
@@ -323,15 +332,15 @@ fn cancel_guardian_rotation_rejects_wrong_nonce_and_bad_sig() {
     rot_msg.extend_from_slice(&0u64.to_be_bytes());
     rot_msg.extend_from_slice(&pk2_hash.to_array());
     let rot_sig = BytesN::from_array(&env, &pq_sk.try_sign(&rot_msg, &[]).unwrap());
-    mgr.propose_guardian_rotation(&pq_pk2, &0, &rot_sig);
+    mgr.propose_guardian_rotation(&vec![&env, pq_pk2], &1, &0, &vec![&env, 0u32], &vec![&env, rot_sig]);
 
     // Wrong nonces (0 and 2) MUST be rejected with InvalidNonce (kills != -> ==)
     assert_eq!(
-        mgr.try_cancel_guardian_rotation(&0, &BytesN::from_array(&env, &[0u8; 2420])),
+        mgr.try_cancel_guardian_rotation(&0, &vec![&env, 0u32], &vec![&env, BytesN::from_array(&env, &[0u8; 2420])]),
         Err(Ok(fleet_manager::ManagerError::InvalidNonce))
     );
     assert_eq!(
-        mgr.try_cancel_guardian_rotation(&2, &BytesN::from_array(&env, &[0u8; 2420])),
+        mgr.try_cancel_guardian_rotation(&2, &vec![&env, 0u32], &vec![&env, BytesN::from_array(&env, &[0u8; 2420])]),
         Err(Ok(fleet_manager::ManagerError::InvalidNonce))
     );
 
@@ -343,6 +352,107 @@ fn cancel_guardian_rotation_rejects_wrong_nonce_and_bad_sig() {
     bad_msg.extend_from_slice(&1u64.to_be_bytes());
     bad_msg.extend_from_slice(&pk2_hash.to_array());
     let bad_sig = BytesN::from_array(&env, &pq_sk2.try_sign(&bad_msg, &[]).unwrap());
-    assert!(mgr.try_cancel_guardian_rotation(&1, &bad_sig).is_err());
+    assert!(mgr.try_cancel_guardian_rotation(&1, &vec![&env, 0u32], &vec![&env, bad_sig]).is_err());
     assert_eq!(mgr.guardian_nonce(), 1);
+}
+
+#[test]
+fn guardian_recovery_any_one_cancels_and_silence_executes() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 40_000);
+
+    let admin = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer).address();
+    let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
+    let (pk0_raw, _sk0) = ml_dsa_44::try_keygen().unwrap();
+    let (pk1_raw, sk1) = ml_dsa_44::try_keygen().unwrap();
+    let (pk2_raw, _sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (new_pk_raw, new_sk) = ml_dsa_44::try_keygen().unwrap();
+    let pks0 = vec![
+        &env,
+        BytesN::from_array(&env, &pk0_raw.into_bytes()),
+        BytesN::from_array(&env, &pk1_raw.into_bytes()),
+        BytesN::from_array(&env, &pk2_raw.into_bytes()),
+    ];
+    let new_pks = vec![&env, BytesN::from_array(&env, &new_pk_raw.into_bytes())];
+
+    let mgr_id = env.register(
+        FleetSafetyManager,
+        (
+            &admin,
+            &sac,
+            &v1,
+            &Mode::MultiActor,
+            &60u64,
+            &pks0,
+            &2u32,
+            &BytesN::from_array(&env, &[7u8; 32]),
+            &BytesN::from_array(&env, &[0x33u8; 32]),
+            &false,
+        ),
+    );
+    let mgr = FleetSafetyManagerClient::new(&env, &mgr_id);
+
+    // Invalid config rejected
+    assert_eq!(
+        mgr.try_propose_guardian_recovery(&new_pks, &0),
+        Err(Ok(fleet_manager::ManagerError::InvalidGuardianConfig))
+    );
+    assert_eq!(
+        mgr.try_execute_guardian_recovery(),
+        Err(Ok(fleet_manager::ManagerError::NoPendingRecovery))
+    );
+
+    // 1. Admin proposes recovery -> long delay = 3 * 60 = 180s
+    let unlock1 = mgr.propose_guardian_recovery(&new_pks, &1);
+    assert_eq!(unlock1, 40_180);
+    assert_eq!(
+        mgr.try_execute_guardian_recovery(),
+        Err(Ok(fleet_manager::ManagerError::TimelockActive))
+    );
+
+    // 2. ANY ONE guardian (guardian index 1 alone, even though threshold is 2-of-3!) cancels!
+    let xdr_b = mgr_id.to_xdr(&env);
+    let mut tmp = std::vec![0u8; xdr_b.len() as usize];
+    xdr_b.copy_into_slice(&mut tmp);
+    let net_id: [u8; 32] = env.ledger().network_id().into();
+    let mut set_b = soroban_sdk::Bytes::new(&env);
+    set_b.extend_from_slice(&1u32.to_be_bytes());
+    set_b.append(&new_pks.get(0).unwrap().into());
+    let set_hash: BytesN<32> = env.crypto().sha256(&set_b).into();
+
+    let mut can_msg = std::vec::Vec::new();
+    can_msg.extend_from_slice(b"DRYDOCK_CANCEL_RECOVERY_V2");
+    can_msg.extend_from_slice(&tmp);
+    can_msg.extend_from_slice(&net_id);
+    can_msg.extend_from_slice(&0u64.to_be_bytes());
+    can_msg.extend_from_slice(&set_hash.to_array());
+    let can_sig = BytesN::from_array(&env, &sk1.try_sign(&can_msg, &[]).unwrap());
+    mgr.cancel_guardian_recovery(&0, &1, &can_sig);
+    assert_eq!(mgr.guardian_nonce(), 1);
+    assert_eq!(
+        mgr.try_execute_guardian_recovery(),
+        Err(Ok(fleet_manager::ManagerError::NoPendingRecovery))
+    );
+
+    // 3. Admin re-proposes; guardians stay silent for full 180s -> executes & replaces guardian set!
+    let unlock2 = mgr.propose_guardian_recovery(&new_pks, &1);
+    assert_eq!(unlock2, 40_180);
+    env.ledger().with_mut(|l| l.timestamp = 40_180);
+    mgr.execute_guardian_recovery();
+    assert_eq!(mgr.guardian_threshold(), 1);
+    assert_eq!(mgr.guardian_count(), 1);
+
+    // Replacement guardian key can now veto at nonce=1
+    let mut veto_msg = std::vec::Vec::new();
+    veto_msg.extend_from_slice(b"DRYDOCK_VETO_V2");
+    veto_msg.extend_from_slice(&tmp);
+    veto_msg.extend_from_slice(&net_id);
+    veto_msg.extend_from_slice(&1u64.to_be_bytes());
+    veto_msg.extend_from_slice(&v1.to_array());
+    let veto_sig = BytesN::from_array(&env, &new_sk.try_sign(&veto_msg, &[]).unwrap());
+    mgr.guardian_veto(&1, &vec![&env, 0u32], &vec![&env, veto_sig]);
+    assert!(mgr.is_paused());
 }

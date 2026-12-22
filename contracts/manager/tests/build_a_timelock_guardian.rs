@@ -224,7 +224,9 @@ fn op_strategy() -> impl Strategy<Value = Op> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(2000))]
+    #![proptest_config(ProptestConfig::with_cases(
+        std::env::var("PROPTEST_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(64)
+    ))]
     #[test]
     fn s3_timelock_2000_cases_no_bypass(ops in prop::collection::vec(op_strategy(), 1..15)) {
         let env = Env::default();

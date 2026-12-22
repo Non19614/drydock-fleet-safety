@@ -158,7 +158,8 @@ async function verifyFresh() {
     address: new Address(admin.publicKey()), wasmHash: wMgr, salt: crypto.randomBytes(32),
     constructorArgs: [
       scAddr(admin.publicKey()), scAddr(XLM_SAC), scBytes(wV1), scEnum("Naive"),
-      scU64(0), scBytes(zeroPqPk), scBytes(zeroVerifier), scBytes(zeroRepoHash), scBool(false),
+      scU64(0), xdr.ScVal.scvVec([scBytes(zeroPqPk)]), nativeToScVal(1, { type: "u32" }),
+      scBytes(zeroVerifier), scBytes(zeroRepoHash), scBool(false),
     ],
   }))).retval;
   const nMgr = new Contract(nId);
@@ -176,7 +177,8 @@ async function verifyFresh() {
     address: new Address(admin.publicKey()), wasmHash: wMgr, salt: crypto.randomBytes(32),
     constructorArgs: [
       scAddr(admin.publicKey()), scAddr(XLM_SAC), scBytes(wV1), scEnum("MultiActor"),
-      scU64(0), scBytes(zeroPqPk), scBytes(zeroVerifier), scBytes(zeroRepoHash), scBool(false),
+      scU64(0), xdr.ScVal.scvVec([scBytes(zeroPqPk)]), nativeToScVal(1, { type: "u32" }),
+      scBytes(zeroVerifier), scBytes(zeroRepoHash), scBool(false),
     ],
   }))).retval;
   const mMgr = new Contract(mId);

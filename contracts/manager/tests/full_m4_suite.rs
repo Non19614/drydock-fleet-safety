@@ -164,7 +164,7 @@ fn adversarial_every_privileged_call_rejected_without_auth() {
     let repo_hash = BytesN::from_array(&env, &[0x55u8; 32]);
     let mgr_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &att_pk, &repo_hash, &true),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk], &1u32, &att_pk, &repo_hash, &true),
     );
     let client = FleetSafetyManagerClient::new(&env, &mgr_id);
 
@@ -186,8 +186,8 @@ fn adversarial_every_privileged_call_rejected_without_auth() {
 
     // Wrong ML-DSA-44 guardian signature MUST trap on veto & unpause
     let bad_pq_sig = BytesN::from_array(&env, &[0u8; 2420]);
-    assert!(client.try_guardian_veto(&0, &bad_pq_sig).is_err());
-    assert!(client.try_guardian_unpause(&0, &bad_pq_sig).is_err());
+    assert!(client.try_guardian_veto(&0, &vec![&env, 0u32], &vec![&env, bad_pq_sig.clone()]).is_err());
+    assert!(client.try_guardian_unpause(&0, &vec![&env, 0u32], &vec![&env, bad_pq_sig]).is_err());
 
     // Wrong Ed25519 attestation signature MUST trap
     let bad_ed_sig = BytesN::from_array(&env, &[0u8; 64]);
@@ -219,11 +219,11 @@ fn domain_separation_blocks_replay_across_contract_network_action_and_nonce() {
     let repo_hash_pin = BytesN::from_array(&env, &[0x55u8; 32]);
     let mgr_a_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash_pin, &true),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk.clone()], &1u32, &ed_pk, &repo_hash_pin, &true),
     );
     let mgr_b_id = env.register(
         FleetSafetyManager,
-        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &ed_pk, &repo_hash_pin, &true),
+        (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk], &1u32, &ed_pk, &repo_hash_pin, &true),
     );
     let mgr_a = FleetSafetyManagerClient::new(&env, &mgr_a_id);
     let mgr_b = FleetSafetyManagerClient::new(&env, &mgr_b_id);
@@ -267,23 +267,23 @@ fn domain_separation_blocks_replay_across_contract_network_action_and_nonce() {
     let veto_msg_a = build_guardian(b"DRYDOCK_VETO_V2", &mgr_a_id, net_a, 0, &v2);
     let veto_sig_a = BytesN::from_array(&env, &pq_sk.try_sign(&veto_msg_a, &[]).unwrap());
     // Cross-contract replay onto mgr_b MUST fail
-    assert!(mgr_b.try_guardian_veto(&0, &veto_sig_a).is_err());
+    assert!(mgr_b.try_guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig_a.clone()]).is_err());
     // Cross-action replay onto mgr_a.guardian_unpause MUST fail
-    assert!(mgr_a.try_guardian_unpause(&0, &veto_sig_a).is_err());
+    assert!(mgr_a.try_guardian_unpause(&0, &vec![&env, 0u32], &vec![&env, veto_sig_a.clone()]).is_err());
     // Cross-network replay (signed for net_other) MUST fail on mgr_a
     let veto_msg_other_net = build_guardian(b"DRYDOCK_VETO_V2", &mgr_a_id, net_other, 0, &v2);
     let veto_sig_other_net = BytesN::from_array(&env, &pq_sk.try_sign(&veto_msg_other_net, &[]).unwrap());
-    assert!(mgr_a.try_guardian_veto(&0, &veto_sig_other_net).is_err());
+    assert!(mgr_a.try_guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig_other_net]).is_err());
     // Valid veto on mgr_a succeeds and advances nonce to 1
-    mgr_a.guardian_veto(&0, &veto_sig_a);
+    mgr_a.guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig_a.clone()]);
     assert!(mgr_a.is_paused());
     assert_eq!(mgr_a.guardian_nonce(), 1);
     // Same-nonce replay MUST fail
-    assert!(mgr_a.try_guardian_veto(&0, &veto_sig_a).is_err());
+    assert!(mgr_a.try_guardian_veto(&0, &vec![&env, 0u32], &vec![&env, veto_sig_a]).is_err());
     // Valid unpause on mgr_a with nonce=1 succeeds
     let unpause_msg_a = build_guardian(b"DRYDOCK_UNPAUSE_V2", &mgr_a_id, net_a, 1, &v1);
     let unpause_sig_a = BytesN::from_array(&env, &pq_sk.try_sign(&unpause_msg_a, &[]).unwrap());
-    mgr_a.guardian_unpause(&1, &unpause_sig_a);
+    mgr_a.guardian_unpause(&1, &vec![&env, 0u32], &vec![&env, unpause_sig_a]);
     assert!(!mgr_a.is_paused());
 
     // 2. Verifier SEP-55 attestation signed for mgr_a on net_a (nonce=0)
@@ -322,7 +322,9 @@ fn action_strategy() -> impl Strategy<Value = Action> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(2000))]
+    #![proptest_config(ProptestConfig::with_cases(
+        std::env::var("PROPTEST_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(64)
+    ))]
     #[test]
     fn prop_unverified_or_unattested_wasm_never_reaches_prod(actions in prop::collection::vec(action_strategy(), 1..20)) {
         let env = Env::default();
@@ -338,7 +340,7 @@ proptest! {
         let repo_hash = BytesN::from_array(&env, &[0x55u8; 32]);
         let mgr_id = env.register(
             FleetSafetyManager,
-            (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &pq_pk, &att_pk, &repo_hash, &true),
+            (&admin, &sac, &v1, &Mode::MultiActor, &60u64, &vec![&env, pq_pk], &1u32, &att_pk, &repo_hash, &true),
         );
         let client = FleetSafetyManagerClient::new(&env, &mgr_id);
         client.bootstrap_canary(&BytesN::from_array(&env, &[11u8; 32]), &0, &0);

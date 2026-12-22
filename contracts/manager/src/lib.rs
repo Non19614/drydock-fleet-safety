@@ -51,6 +51,14 @@ pub struct PendingRollback {
 }
 
 #[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingGuardianRecovery {
+    pub new_pks: Vec<BytesN<1312>>,
+    pub new_threshold: u32,
+    pub unlock_at: u64,
+}
+
+#[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     Admin,
@@ -68,6 +76,7 @@ pub enum DataKey {
     GuardianThreshold,
     GuardianNonce,
     PendingGuardianRotation,
+    PendingGuardianRecovery,
     VerifierNonce,
     Paused,
     AttestationVerifier,
@@ -108,6 +117,7 @@ pub enum ManagerError {
     DuplicateSigner = 17,
     InvalidGuardianConfig = 18,
     NoPendingRollback = 19,
+    NoPendingRecovery = 20,
 }
 
 // Failure codes recorded in ProbeResult (non-panicking)
@@ -910,6 +920,109 @@ impl FleetSafetyManager {
         env.storage()
             .instance()
             .remove(&DataKey::PendingGuardianRotation);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// Finish 1 Item 4: Admin proposes a replacement guardian set with a long recovery delay
+    /// (`3 * MinTimelockSecs`). Any ONE current guardian can cancel; executes only if all
+    /// current guardians remain silent for the full recovery delay.
+    pub fn propose_guardian_recovery(
+        env: Env,
+        new_pks: Vec<BytesN<1312>>,
+        new_threshold: u32,
+    ) -> Result<u64, ManagerError> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if new_threshold < 1 || new_threshold > new_pks.len() {
+            return Err(ManagerError::InvalidGuardianConfig);
+        }
+        let base_delay: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MinTimelockSecs)
+            .unwrap_or(0);
+        let recovery_delay = base_delay.saturating_mul(3);
+        let unlock_at = env.ledger().timestamp().saturating_add(recovery_delay);
+        env.storage().instance().set(
+            &DataKey::PendingGuardianRecovery,
+            &PendingGuardianRecovery {
+                new_pks,
+                new_threshold,
+                unlock_at,
+            },
+        );
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(unlock_at)
+    }
+
+    /// Finish 1 Item 4: ANY ONE current guardian can cancel a pending admin guardian recovery
+    /// before `unlock_at` (1-of-n ML-DSA-44 signature, domain-separated, monotonic nonce).
+    pub fn cancel_guardian_recovery(
+        env: Env,
+        nonce: u64,
+        signer_index: u32,
+        sig: BytesN<2420>,
+    ) -> Result<(), ManagerError> {
+        let pending: PendingGuardianRecovery = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingGuardianRecovery)
+            .ok_or(ManagerError::NoPendingRecovery)?;
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::GuardianNonce)
+            .unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(ManagerError::InvalidNonce);
+        }
+        let pks: Vec<BytesN<1312>> = env.storage().instance().get(&DataKey::GuardianPks).unwrap();
+        if signer_index >= pks.len() {
+            return Err(ManagerError::InvalidGuardianConfig);
+        }
+        let pk = pks.get(signer_index).unwrap();
+        let set_hash = guardian_set_hash(&env, &pending.new_pks, pending.new_threshold);
+        let msg = guardian_msg(&env, b"DRYDOCK_CANCEL_RECOVERY_V2", nonce, &set_hash);
+        let ctx = Bytes::new(&env);
+        env.crypto().ml_dsa_44_verify(&pk, &msg, &sig, &ctx);
+
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianNonce, &(expected_nonce + 1));
+        env.storage()
+            .instance()
+            .remove(&DataKey::PendingGuardianRecovery);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
+    }
+
+    /// Finish 1 Item 4: Execute admin-proposed guardian recovery if guardians stayed silent
+    /// for the full recovery delay (`now >= unlock_at`).
+    pub fn execute_guardian_recovery(env: Env) -> Result<(), ManagerError> {
+        let pending: PendingGuardianRecovery = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingGuardianRecovery)
+            .ok_or(ManagerError::NoPendingRecovery)?;
+        if env.ledger().timestamp() < pending.unlock_at {
+            return Err(ManagerError::TimelockActive);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianPks, &pending.new_pks);
+        env.storage()
+            .instance()
+            .set(&DataKey::GuardianThreshold, &pending.new_threshold);
+        env.storage()
+            .instance()
+            .remove(&DataKey::PendingGuardianRecovery);
         env.storage()
             .instance()
             .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);

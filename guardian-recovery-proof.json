@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-12-21T22:19:48.296Z",
+  "managerId": "CAAFF6FXUW3J2A74APR2LAGP6ML2UM3MHASPX3NP5BJPPWOWQUJKMCR7",
+  "initialQuorum": "2-of-3 ML-DSA-44",
+  "replacementQuorum": "1-of-1 ML-DSA-44",
+  "recoveryDelaySecs": 24,
+  "txs": {
+    "proposeRecovery1": "67ce746710a04c8f3eaa2d6bf977086c35d91eeb81b224cabf8073e860e33f26",
+    "cancelBySingleGuardianIndex1": "852cd1b38048e1082d48743f16608f6a8441a107e7c01731eb0e7abb46816b0f",
+    "proposeRecovery2": "53a354fad08e16ea76d1762da6b114deac42d1ee5bcb1060873643b925cc8a13",
+    "executeAfterGuardianSilence": "3546b410d85b8cb1c88bcb580740afb070973b89c1694fb92487d602b54e36f4",
+    "vetoByReplacementGuardian": "c5d1f53d95ad9c5f06f07125e063b696decb3baa05a7506f87e86ea16d6feb44"
+  },
+  "earlyExecuteRejected": "HostError: Error(Contract, #8)"
+}

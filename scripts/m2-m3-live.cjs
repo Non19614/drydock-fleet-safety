@@ -120,7 +120,8 @@ async function main() {
         scBytes(wV1),
         scU32(1), // Mode::MultiActor
         scU64(20), // 20s demo timelock
-        scBytes(pqGuardian.publicKey),
+        xdr.ScVal.scvVec([scBytes(pqGuardian.publicKey)]),
+        scU32(1),
         scBytes(attVerifier.rawPublicKey()),
         scBytes(pinnedRepoHash),
         scBool(true), // require_attestation = true
@@ -153,18 +154,18 @@ async function main() {
 
   // ML-DSA-44 Guardian Veto (nonce=0) cancels pending, reverts canary, pauses manager!
   const vetoSig = guardianSign("DRYDOCK_VETO_V2", mgrId, NET, 0, wGood, pqGuardian.secretKey);
-  const vetoTx = await sendOp("guardian_veto_mldsa44", admin, mgr.call("guardian_veto", scU64(0), scBytes(vetoSig)));
+  const vetoTx = await sendOp("guardian_veto_mldsa44", admin, mgr.call("guardian_veto", scU64(0), xdr.ScVal.scvVec([scU32(0)]), xdr.ScVal.scvVec([scBytes(vetoSig)])));
   assert.equal(await simRead(admin.publicKey(), mgrId, "is_paused"), true);
 
   // Admin cannot stage while paused (#9), and replaying veto nonce=0 fails (#10)
   const stagePaused = await sendOp("stage_while_paused_rejected", admin, mgr.call("stage_canary", scBytes(wGood)), true);
   assert.match(stagePaused.error, /Contract, #9/);
-  const replayVeto = await sendOp("replay_veto_rejected", admin, mgr.call("guardian_veto", scU64(0), scBytes(vetoSig)), true);
+  const replayVeto = await sendOp("replay_veto_rejected", admin, mgr.call("guardian_veto", scU64(0), xdr.ScVal.scvVec([scU32(0)]), xdr.ScVal.scvVec([scBytes(vetoSig)])), true);
   assert.match(replayVeto.error, /Contract, #10/);
 
   // ML-DSA-44 Guardian Unpause (nonce=1)
   const unpauseSig = guardianSign("DRYDOCK_UNPAUSE_V2", mgrId, NET, 1, wV1, pqGuardian.secretKey);
-  const unpauseTx = await sendOp("guardian_unpause_mldsa44", admin, mgr.call("guardian_unpause", scU64(1), scBytes(unpauseSig)));
+  const unpauseTx = await sendOp("guardian_unpause_mldsa44", admin, mgr.call("guardian_unpause", scU64(1), xdr.ScVal.scvVec([scU32(0)]), xdr.ScVal.scvVec([scBytes(unpauseSig)])));
   assert.equal(await simRead(admin.publicKey(), mgrId, "is_paused"), false);
 
   console.error("4. M3 SEP-55 Attested-Build Gate + Post-Timelock Promote + 1-tx Rollback...");
