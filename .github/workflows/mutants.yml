@@ -18,7 +18,7 @@ jobs:
           cargo mutants \
             -p fleet-manager -p fleet-factory -p account-fleet -p account-fleet-manager -p vault-v1 -p vault-v2-good \
             --timeout 60 -j 4 \
-            -- -- --skip prop_ --skip s3_timelock --skip trojan --skip blind --skip holdout || true
+            -- -- --skip prop_ --skip s3_timelock --skip synthetic_16_trojan --skip blind_15_trojan --skip build_a_item7_fresh_holdout || true
       - name: Upload mutants.out artifact
         uses: actions/upload-artifact@v4
         with:
