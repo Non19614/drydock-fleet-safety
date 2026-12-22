@@ -90,7 +90,7 @@ export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
     jobId.current = start.jobId;
     const began = Date.now();
     let misses = 0;
-    while (Date.now() - began < 240_000) {
+    while (Date.now() - began < 600_000) {
       await new Promise((res) => window.setTimeout(res, 1500));
       try {
         const pr = await fetch(`${API_BASE}/api/wallet-demo/${start.jobId}`, { cache: "no-store" });
@@ -141,7 +141,7 @@ export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
 
   const exitedAfter = arm && exit ? Math.max(0, Math.round((exit.at - arm.at) / 1000)) : null;
   const inWindow = exitedAfter !== null && exitedAfter < total;
-  const setupRunning = busy === "setup" || (job?.status === "running");
+  const setupRunning = busy === "setup" || (job?.status === "running") || (job?.status === "queued");
 
   return (
     <>
@@ -178,6 +178,7 @@ export function Wallet({ srv }: { srv: ReturnType<typeof useServer> }) {
           ) : "The server deploys a fresh manager and a vault on testnet, with a 60-second wait before any upgrade can go live. About a minute."}
           {job && !sess ? (
             <div className="prog" style={{ marginTop: 12 }} aria-live="polite">
+              {job.status === "queued" ? <p className="muted" style={{ fontSize: "0.88rem", margin: "0 0 8px" }}>Other visitors are running checks right now. You are number {job.queuePosition ?? 1} in line. This starts by itself, and the page keeps waiting for you.</p> : null}
               {job.steps.map((st) => (
                 <div key={st.id} className={`p ${st.status !== "pending" ? "on" : ""} ${st.status === "done" ? "done" : ""}`}>
                   <span className="ck">{st.status === "done" ? "✓" : st.status === "failed" ? "!" : st.status === "running" ? <span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /> : ""}</span>

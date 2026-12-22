@@ -46,7 +46,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
       if (!r.ok || !start.jobId) return fail(start.error || `Could not start the run (HTTP ${r.status})`);
       const began = Date.now();
       let misses = 0;
-      while (Date.now() - began < 240_000) {
+      while (Date.now() - began < 600_000) {
         await new Promise((res2) => window.setTimeout(res2, 1500));
         try {
           const pr = await fetch(`${API_BASE}/api/try-one-minute/${start.jobId}`, { cache: "no-store" });
@@ -87,7 +87,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
       if (!r.ok || !start.jobId) return fail(start.error || `Could not start the probe (HTTP ${r.status})`);
       const began = Date.now();
       let misses = 0;
-      while (Date.now() - began < 240_000) {
+      while (Date.now() - began < 600_000) {
         await new Promise((res2) => window.setTimeout(res2, 1500));
         try {
           const pr = await fetch(`${API_BASE}/api/probe/${start.jobId}`, { cache: "no-store" });
@@ -128,6 +128,7 @@ export function Probe({ srv }: { srv: ReturnType<typeof useServer> }) {
           </div>
           {busy || job ? (
             <div className="prog" aria-live="polite">
+              {job?.status === "queued" ? <p className="muted" style={{ fontSize: "0.88rem", margin: "0 0 8px" }}>Other visitors are running checks right now. You are number {job.queuePosition ?? 1} in line. This starts by itself, and the page keeps waiting for you.</p> : null}
               {(job?.steps ?? []).map((st) => (
                 <div key={st.id} className={`p ${st.status !== "pending" ? "on" : ""} ${st.status === "done" ? "done" : ""}`}>
                   <span className="ck">{st.status === "done" ? "✓" : st.status === "failed" ? "!" : st.status === "running" ? <span className="spinner-dot" style={{ width: 10, height: 10, borderWidth: 2 }} /> : ""}</span>

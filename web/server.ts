@@ -40,6 +40,7 @@ import type {
   TryOneMinuteStep,
   TryOneMinuteStepId,
   TryOneMinuteStepStatus,
+  WalletDemoAccepted,
   WalletDemoEarlyPromote,
   WalletDemoJob,
   WalletDemoSession,
@@ -81,6 +82,45 @@ const MAX_QUEUE_DEPTH = Number(process.env.MAX_QUEUE_DEPTH || 3);
 const FRIENDBOT_URL = process.env.FRIENDBOT_URL || "https://friendbot.stellar.org";
 const PROOF_REPO = process.env.PROOF_REPO || "Non19614/drydock-fleet-safety";
 const RESERVE_SECRET_KEY = process.env.RESERVE_SECRET_KEY || "";
+const RESERVE_DAILY_JOB_CAP = Number(process.env.RESERVE_DAILY_JOB_CAP || 40);
+const MAX_CONCURRENT_HEAVY_JOBS = Number(process.env.MAX_CONCURRENT_HEAVY_JOBS || 2);
+const MAX_HEAVY_QUEUE_DEPTH = Number(process.env.MAX_HEAVY_QUEUE_DEPTH || 5);
+
+export function clientIp(req: IncomingMessage): string {
+  // Live Render (https://drydock-fleet-safety.onrender.com) runs behind Cloudflare
+  // (`server: cloudflare`, `cf-ray`, `x-render-origin-server: Render`).
+  // Cloudflare overwrites `cf-connecting-ip` with the true visitor IP so clients cannot spoof it.
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) {
+    return cfIp.trim().replace(/^::ffff:/, "");
+  }
+  // Fallback when not behind Cloudflare: use the RIGHTMOST x-forwarded-for entry
+  // (appended by the trusted proxy), NEVER the client-supplied leftmost entry.
+  const xff = req.headers["x-forwarded-for"];
+  const xffStr = Array.isArray(xff) ? xff[xff.length - 1] : xff;
+  if (typeof xffStr === "string" && xffStr.trim()) {
+    const parts = xffStr.split(",").map((s) => s.trim()).filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost.replace(/^::ffff:/, "");
+  }
+  return (req.socket.remoteAddress || "unknown").replace(/^::ffff:/, "");
+}
+
+let reserveDailyState = { day: new Date().toISOString().slice(0, 10), count: 0 };
+
+function consumeReserveBudget(): void {
+  const today = new Date().toISOString().slice(0, 10);
+  if (reserveDailyState.day !== today) {
+    reserveDailyState = { day: today, count: 0 };
+  }
+  if (reserveDailyState.count >= RESERVE_DAILY_JOB_CAP) {
+    throw new HttpError(
+      `Daily Testnet reserve cap reached (${reserveDailyState.count}/${RESERVE_DAILY_JOB_CAP} reserve-funded jobs for ${today} UTC); please retry after 00:00 UTC.`,
+      429
+    );
+  }
+  reserveDailyState.count++;
+}
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://non19614.github.io",
@@ -195,7 +235,49 @@ const scBool = (b: boolean): StellarSdk.xdr.ScVal => xdr.ScVal.scvBool(b);
 
 const ipHits = new Map<string, number[]>();
 const tryOneMinIpHits = new Map<string, number[]>();
-let tryOneMinuteInFlight = false;
+let activeHeavyJobs = 0;
+interface QueuedHeavyJob {
+  setPosition: (pos: number) => void;
+  start: () => void;
+}
+const heavyJobQueue: QueuedHeavyJob[] = [];
+
+function canAcceptHeavyJob(): boolean {
+  return activeHeavyJobs < MAX_CONCURRENT_HEAVY_JOBS || heavyJobQueue.length < MAX_HEAVY_QUEUE_DEPTH;
+}
+
+function releaseHeavyJobSlot(): void {
+  const next = heavyJobQueue.shift();
+  for (let i = 0; i < heavyJobQueue.length; i++) {
+    heavyJobQueue[i]?.setPosition(i + 1);
+  }
+  if (next) {
+    next.start();
+  } else {
+    activeHeavyJobs = Math.max(0, activeHeavyJobs - 1);
+  }
+}
+
+function scheduleHeavyJob(
+  setQueued: (pos: number) => void,
+  run: () => Promise<void>
+): { status: "running" | "queued"; queuePosition?: number } {
+  const launch = (): void => {
+    void run().finally(() => releaseHeavyJobSlot());
+  };
+  if (activeHeavyJobs < MAX_CONCURRENT_HEAVY_JOBS) {
+    activeHeavyJobs++;
+    launch();
+    return { status: "running" };
+  }
+  const pos = heavyJobQueue.length + 1;
+  setQueued(pos);
+  heavyJobQueue.push({
+    setPosition: setQueued,
+    start: launch,
+  });
+  return { status: "queued", queuePosition: pos };
+}
 const TRY_ONE_MIN_WINDOW_MS = 60_000;
 const TRY_ONE_MIN_MAX_PER_MIN = Number(process.env.TRY_ONE_MIN_MAX_PER_MIN || 1);
 const TRY_ONE_MIN_JOB_TTL_MS = 15 * 60 * 1000;
@@ -205,7 +287,8 @@ interface StoredTryOneMinuteJob {
   id: string;
   createdAt: number;
   finishedAt?: number;
-  status: "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed";
+  queuePosition?: number;
   steps: TryOneMinuteStep[];
   result?: TryOneMinuteResponse;
   error?: string;
@@ -223,7 +306,8 @@ interface StoredWalletDemoJob {
   id: string;
   createdAt: number;
   finishedAt?: number;
-  status: "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed";
+  queuePosition?: number;
   steps: WalletDemoStep[];
   session?: WalletDemoSession;
   adminKeypair?: StellarSdk.Keypair;
@@ -248,13 +332,10 @@ function pruneWalletDemoJobs(): void {
   }
 }
 
-function checkWalletDemoRate(ip: string): boolean {
-  if (tryOneMinuteInFlight) return false;
+function checkWalletDemoIpRate(ip: string): boolean {
   const now = Date.now();
   const arr = (walletDemoIpHits.get(ip) || []).filter((t) => now - t < WALLET_DEMO_WINDOW_MS);
   if (arr.length >= WALLET_DEMO_MAX_PER_MIN) return false;
-  arr.push(now);
-  walletDemoIpHits.set(ip, arr);
   return true;
 }
 
@@ -312,13 +393,10 @@ function recordTryOneMinuteHit(ip: string): void {
   tryOneMinIpHits.set(ip, arr);
 }
 
-function checkTryOneMinuteRate(ip: string): boolean {
-  if (tryOneMinuteInFlight) return false;
+function checkTryOneMinuteIpRate(ip: string): boolean {
   const now = Date.now();
   const arr = (tryOneMinIpHits.get(ip) || []).filter((t) => now - t < TRY_ONE_MIN_WINDOW_MS);
   if (arr.length >= TRY_ONE_MIN_MAX_PER_MIN) return false;
-  arr.push(now);
-  tryOneMinIpHits.set(ip, arr);
   return true;
 }
 
@@ -409,6 +487,8 @@ const RESERVE_ALICE_XLM = "150";
 
 async function fundAccounts(adminPub: string, alicePub: string): Promise<"prefunded_reserve" | "friendbot"> {
   if (RESERVE_SECRET_KEY) {
+    // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
+    consumeReserveBudget();
     try {
       const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
       const acct = await serverRpc.getAccount(reserve.publicKey());
@@ -451,6 +531,8 @@ async function waitForAccountReady(pubKey: string): Promise<void> {
 
 async function fundSingleAdmin(adminPub: string): Promise<"prefunded_reserve" | "friendbot"> {
   if (RESERVE_SECRET_KEY) {
+    // Enforce daily reserve cap BEFORE attempting funding; never fall back to Friendbot once capped.
+    consumeReserveBudget();
     try {
       const reserve = Keypair.fromSecret(RESERVE_SECRET_KEY);
       const acct = await serverRpc.getAccount(reserve.publicKey());
@@ -975,7 +1057,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
   }
 
   if (req.method === "POST" && reqUrl === "/api/wallet-demo/start") {
-    const ip = req.socket.remoteAddress || "unknown";
+    const ip = clientIp(req);
     const chunks: Buffer[] = [];
     let total = 0;
     let aborted = false;
@@ -1006,14 +1088,22 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
         sendJson(res, 400, err);
         return;
       }
-      if (!checkWalletDemoRate(ip)) {
+      if (!checkWalletDemoIpRate(ip)) {
         const err: ApiErrorResponse = {
-          error: "Rate limit exceeded for /api/wallet-demo/start (max 1/min per IP, 1 concurrent demo job)",
+          error: "Rate limit exceeded for /api/wallet-demo/start (max 1/min per IP)",
+        };
+        sendJson(res, 429, err, { "Retry-After": "60" });
+        return;
+      }
+      if (!canAcceptHeavyJob()) {
+        const err: ApiErrorResponse = {
+          error: `Demo queue full (${MAX_CONCURRENT_HEAVY_JOBS} running, ${MAX_HEAVY_QUEUE_DEPTH} waiting); retry shortly`,
         };
         sendJson(res, 429, err, { "Retry-After": "60" });
         return;
       }
 
+      recordWalletDemoHit(ip);
       pruneWalletDemoJobs();
       const jobId = crypto.randomBytes(12).toString("hex");
       const createdAt = Date.now();
@@ -1031,32 +1121,42 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
         ],
       };
       walletDemoJobs.set(jobId, job);
-      tryOneMinuteInFlight = true;
 
-      sendJson(res, 202, { ok: true, jobId });
-
-      void (async () => {
-        try {
-          const { session, candidateWasmHash } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
-            const target = job.steps.find((s) => s.id === id);
-            if (!target) return;
-            target.status = status;
-            if (tx !== undefined) target.tx = tx;
-            if (ms !== undefined) target.ms = ms;
-          });
-          job.finishedAt = Date.now();
-          job.session = session;
-          job.candidateWasmHash = candidateWasmHash;
-          job.status = "done";
-        } catch (e: unknown) {
-          job.finishedAt = Date.now();
-          job.status = "failed";
-          job.error = e instanceof Error ? e.message : String(e);
-        } finally {
-          recordWalletDemoHit(ip);
-          tryOneMinuteInFlight = false;
+      const sched = scheduleHeavyJob(
+        (pos) => {
+          job.status = "queued";
+          job.queuePosition = pos;
+        },
+        async () => {
+          job.status = "running";
+          delete job.queuePosition;
+          try {
+            const { session, candidateWasmHash } = await runWalletDemoSetup(admin, (id, status, tx, ms) => {
+              const target = job.steps.find((s) => s.id === id);
+              if (!target) return;
+              target.status = status;
+              if (tx !== undefined) target.tx = tx;
+              if (ms !== undefined) target.ms = ms;
+            });
+            job.finishedAt = Date.now();
+            job.session = session;
+            job.candidateWasmHash = candidateWasmHash;
+            job.status = "done";
+          } catch (e: unknown) {
+            job.finishedAt = Date.now();
+            job.status = "failed";
+            job.error = e instanceof Error ? e.message : String(e);
+          }
         }
-      })();
+      );
+
+      const accepted: WalletDemoAccepted = {
+        ok: true,
+        jobId,
+        status: sched.status,
+        ...(sched.queuePosition !== undefined ? { queuePosition: sched.queuePosition } : {}),
+      };
+      sendJson(res, 202, accepted);
     });
     return;
   }
@@ -1129,6 +1229,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     const body: WalletDemoJob = {
       ok: true,
       status: job.status,
+      ...(job.status === "queued" && job.queuePosition !== undefined ? { queuePosition: job.queuePosition } : {}),
       elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
       steps: job.steps,
       ...(job.session ? { session: job.session } : {}),
@@ -1150,6 +1251,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     const body: TryOneMinuteJob = {
       ok: true,
       status: job.status,
+      ...(job.status === "queued" && job.queuePosition !== undefined ? { queuePosition: job.queuePosition } : {}),
       elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
       steps: job.steps,
       ...(job.result ? { result: job.result } : {}),
@@ -1160,14 +1262,22 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
   }
 
   if (req.method === "POST" && reqUrl === "/api/try-one-minute") {
-    const ip = req.socket.remoteAddress || "unknown";
-    if (!checkTryOneMinuteRate(ip)) {
+    const ip = clientIp(req);
+    if (!checkTryOneMinuteIpRate(ip)) {
       const err: ApiErrorResponse = {
-        error: "Rate limit exceeded for /api/try-one-minute (max 1/min per IP, 1 concurrent)",
+        error: "Rate limit exceeded for /api/try-one-minute (max 1/min per IP)",
       };
       sendJson(res, 429, err, { "Retry-After": "60" });
       return;
     }
+    if (!canAcceptHeavyJob()) {
+      const err: ApiErrorResponse = {
+        error: `Demo queue full (${MAX_CONCURRENT_HEAVY_JOBS} running, ${MAX_HEAVY_QUEUE_DEPTH} waiting); retry shortly`,
+      };
+      sendJson(res, 429, err, { "Retry-After": "60" });
+      return;
+    }
+    recordTryOneMinuteHit(ip);
     pruneTryOneMinuteJobs();
     const jobId = crypto.randomBytes(12).toString("hex");
     const createdAt = Date.now();
@@ -1185,71 +1295,79 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
       ],
     };
     tryOneMinuteJobs.set(jobId, job);
-    tryOneMinuteInFlight = true;
 
-    const accepted: TryOneMinuteAccepted = { ok: true, jobId };
-    sendJson(res, 202, accepted);
-
-    void (async () => {
-      try {
-        const trojanBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_trojan.wasm"));
-        const liveProbe = await runLiveTestnetProbe(trojanBuf, {
-          includeOwnerExit: true,
-          onStep: (id, status, tx, ms) => {
-            const target = job.steps.find((s) => s.id === id);
-            if (!target) return;
-            target.status = status;
-            if (tx !== undefined) target.tx = tx;
-            if (ms !== undefined) target.ms = ms;
-          },
-        });
-        const ownerExitTx = liveProbe.txs.ownerExit || "";
-        const ownerExitUrl = liveProbe.explorerLinks.ownerExit || "";
-        job.finishedAt = Date.now();
-        job.result = {
-          ok: true,
-          live: true,
-          network: liveProbe.network,
-          elapsedMs: job.finishedAt - createdAt,
-          fundingSource: liveProbe.fundingSource,
-          builtInTestWallet: liveProbe.actorPublicKey,
-          friendbotFunded: liveProbe.fundingSource === "friendbot",
-          disposableManagers: liveProbe.disposableManagers,
-          prodVaultId: liveProbe.prodVaultId || "",
-          trojanRejectedTx: liveProbe.txs.multiProbe,
-          trojanRejectedStatus: liveProbe.multiActorResult.passed
-            ? "PASSED_UNEXPECTEDLY"
-            : `REJECTED_CODE_${liveProbe.multiActorResult.failureCode}`,
-          ownerExitDuringTimelockTx: ownerExitTx,
-          ownerExitStatus: ownerExitTx ? "SUCCESS" : "NOT_RUN",
-          naiveResult: liveProbe.naiveResult,
-          multiActorResult: liveProbe.multiActorResult,
-          txs: {
-            uploadCandidate: liveProbe.txs.uploadCandidate,
-            naiveStage: liveProbe.txs.naiveStage,
-            naiveProbe: liveProbe.txs.naiveProbe,
-            multiStage: liveProbe.txs.multiStage,
-            multiProbe: liveProbe.txs.multiProbe,
-            ownerExit: ownerExitTx,
-          },
-          explorerLinks: {
-            uploadCandidate: liveProbe.explorerLinks.uploadCandidate,
-            naiveProbe: liveProbe.explorerLinks.naiveProbe,
-            multiProbe: liveProbe.explorerLinks.multiProbe,
-            ownerExit: ownerExitUrl,
-          },
-        };
-        job.status = "done";
-      } catch (e: unknown) {
-        job.finishedAt = Date.now();
-        job.status = "failed";
-        job.error = e instanceof Error ? e.message : String(e);
-      } finally {
-        // Count the rate-limit hit on completion too so there is a full 60s cooldown after finishing
-        recordTryOneMinuteHit(ip);
-        tryOneMinuteInFlight = false;
+    const sched = scheduleHeavyJob(
+      (pos) => {
+        job.status = "queued";
+        job.queuePosition = pos;
+      },
+      async () => {
+        job.status = "running";
+        delete job.queuePosition;
+        try {
+          const trojanBuf = fs.readFileSync(path.join(ROOT_DIR, "wasm/vault_v2_trojan.wasm"));
+          const liveProbe = await runLiveTestnetProbe(trojanBuf, {
+            includeOwnerExit: true,
+            onStep: (id, status, tx, ms) => {
+              const target = job.steps.find((s) => s.id === id);
+              if (!target) return;
+              target.status = status;
+              if (tx !== undefined) target.tx = tx;
+              if (ms !== undefined) target.ms = ms;
+            },
+          });
+          const ownerExitTx = liveProbe.txs.ownerExit || "";
+          const ownerExitUrl = liveProbe.explorerLinks.ownerExit || "";
+          job.finishedAt = Date.now();
+          job.result = {
+            ok: true,
+            live: true,
+            network: liveProbe.network,
+            elapsedMs: job.finishedAt - createdAt,
+            fundingSource: liveProbe.fundingSource,
+            builtInTestWallet: liveProbe.actorPublicKey,
+            friendbotFunded: liveProbe.fundingSource === "friendbot",
+            disposableManagers: liveProbe.disposableManagers,
+            prodVaultId: liveProbe.prodVaultId || "",
+            trojanRejectedTx: liveProbe.txs.multiProbe,
+            trojanRejectedStatus: liveProbe.multiActorResult.passed
+              ? "PASSED_UNEXPECTEDLY"
+              : `REJECTED_CODE_${liveProbe.multiActorResult.failureCode}`,
+            ownerExitDuringTimelockTx: ownerExitTx,
+            ownerExitStatus: ownerExitTx ? "SUCCESS" : "NOT_RUN",
+            naiveResult: liveProbe.naiveResult,
+            multiActorResult: liveProbe.multiActorResult,
+            txs: {
+              uploadCandidate: liveProbe.txs.uploadCandidate,
+              naiveStage: liveProbe.txs.naiveStage,
+              naiveProbe: liveProbe.txs.naiveProbe,
+              multiStage: liveProbe.txs.multiStage,
+              multiProbe: liveProbe.txs.multiProbe,
+              ownerExit: ownerExitTx,
+            },
+            explorerLinks: {
+              uploadCandidate: liveProbe.explorerLinks.uploadCandidate,
+              naiveProbe: liveProbe.explorerLinks.naiveProbe,
+              multiProbe: liveProbe.explorerLinks.multiProbe,
+              ownerExit: ownerExitUrl,
+            },
+          };
+          job.status = "done";
+        } catch (e: unknown) {
+          job.finishedAt = Date.now();
+          job.status = "failed";
+          job.error = e instanceof Error ? e.message : String(e);
+        }
       }
-    })();
+    );
+
+    const accepted: TryOneMinuteAccepted = {
+      ok: true,
+      jobId,
+      status: sched.status,
+      ...(sched.queuePosition !== undefined ? { queuePosition: sched.queuePosition } : {}),
+    };
+    sendJson(res, 202, accepted);
     return;
   }
 
@@ -1275,7 +1393,7 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
   }
 
   if (req.method === "POST" && reqUrl === "/api/probe") {
-    const ip = req.socket.remoteAddress || "unknown";
+    const ip = clientIp(req);
     if (!checkRate(ip)) {
       const err: ApiErrorResponse = { error: "Rate limit exceeded (max 3 probes/min)" };
       sendJson(res, 429, err, { "Retry-After": "60" });

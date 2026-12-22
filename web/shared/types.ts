@@ -123,11 +123,14 @@ export interface TryOneMinuteStep {
 export interface TryOneMinuteAccepted {
   ok: true;
   jobId: string;
+  status?: "queued" | "running";
+  queuePosition?: number;
 }
 
 export interface TryOneMinuteJob {
   ok: true;
-  status: "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed";
+  queuePosition?: number;
   elapsedMs: number;
   steps: TryOneMinuteStep[];
   result?: TryOneMinuteResponse;
@@ -198,9 +201,17 @@ export interface WalletDemoSession {
   };
 }
 
+export interface WalletDemoAccepted {
+  ok: true;
+  jobId: string;
+  status?: "queued" | "running";
+  queuePosition?: number;
+}
+
 export interface WalletDemoJob {
   ok: true;
-  status: "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed";
+  queuePosition?: number;
   elapsedMs: number;
   steps: WalletDemoStep[];
   session?: WalletDemoSession;
