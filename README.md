@@ -79,7 +79,7 @@ The [live site](https://non19614.github.io/drydock-fleet-safety/) has three ways
 
 On the Wallet page the key is made in your browser, funded by Friendbot and kept only in that browser. You can show it, copy it or forget it. The server never sees it. There is also an optional "promote early" button. The server tries to switch the fleet to the new code before the wait is over, and the contract refuses it (`Error(Contract, #8)`). The page shows that refusal, then you sign the withdrawal while the update is still pending and check it on-chain.
 
-The server sleeps when nobody uses it. If you arrive first, a small card shows it waking up (usually under a minute). The runs are limited to one at a time and one a minute per visitor, so a run can say "busy, try again". All of it is testnet money. It is free and has no value.
+The server sleeps when nobody uses it. If you arrive first, a small card shows it waking up (usually under a minute). Two runs can go at the same time. If more visitors arrive, they wait in a short queue and the page shows your place in line. Each visitor can start one run a minute, and a daily cap protects the shared testnet reserve: if it is reached, the page says to come back after 00:00 UTC. The replay on the landing page, the Judges page and `npm test` do not need the server at all. All of it is testnet money. It is free and has no value.
 
 ## How it works
 
@@ -136,6 +136,8 @@ I tested Drydock against 61 labelled **synthetic** bad updates, written for the 
 | 31 first-round updates (16 controlled, 15 written blind by a separate agent) | 4 / 31 | 20 / 31 |
 | 15 updates written by an agent that saw nothing of the defences, run once, frozen | n/a | **12 / 15** |
 
+Read the two rows differently. I tuned two of the static-diff rules after seeing the first-round updates, so 20 / 31 is an upper bound. The 12 / 15 is the fair number: the defences were frozen before that set was run, and no rule was changed afterwards ([details](LIMITS.md)).
+
 The misses are the interesting part. Time bombs, odd-amount triggers, bombs that only fire on production addresses, and third-withdrawal drains behave well in every test the canary runs. **11 of the 31 can only be stopped after the test**, by the signed-build check, the guardians, or you walking out during the wait. If the attacker forges the build, the guardians miss it, and you don't exit in time, nothing stops them.
 
 The three misses in the frozen set are `H02` (4th withdrawal), `H07` (mod-10 amounts) and `H12` (a probabilistic trigger). They are listed in [LIMITS.md](LIMITS.md) with the others. A smart account that behaves honestly only at the test address ([recorded miss](https://stellar.expert/explorer/testnet/tx/ea5be72b119f228d1bd318ebf1a3da405bcd0bcd3fb7e6d142b41a6049ae50e4)) is also stopped only by the later layers.
@@ -150,11 +152,22 @@ Also true:
 
 I looked at the public ledger instead of guessing.
 
-- All sourced losses from bad upgrades are on other chains: Nomad (about $190M, 2022), Munchables, UPCX (about $70M, 2025) and Wasabi (2026). Sources are in [PROBLEM.md](PROBLEM.md). I found no public malicious-upgrade exploit on Stellar. Drydock is a preventive control.
+- All sourced losses from bad upgrades are on other chains: [Nomad](https://medium.com/nomad-xyz-blog/nomad-bridge-hack-root-cause-analysis-875ad2e5aacd) (about $190M, 2022, a routine upgrade set the trusted root to zero), [Munchables](https://www.theblock.co/post/284927/munchables-recovers-62-million-taken-in-security-breach) (about $62M, 2024, a rogue developer, funds were returned), [UPCX](https://www.halborn.com/blog/post/explained-the-upcx-hack-april-2025) (about $70M, 2025, a compromised admin key) and [Wasabi](https://www.halborn.com/blog/post/explained-the-wasabi-protocol-hack-april-2026) (about $5M, 2026, a compromised deployer key, no timelock). More links are in [PROBLEM.md](PROBLEM.md). I found no public malicious-upgrade exploit on Stellar. Drydock is a preventive control.
 - Fleets already exist here. Full mainnet state (BigQuery Hubble, read-only) shows **180,189 live contracts**. The top 50 contract codes account for 165,180 of 175,936 custom instances, and 35 of those 50 can replace their own code (155,652 instances).
 - The largest one has **140,526 instances**. Its controller contracts can upgrade, expose no timelock function, and are owned by a single 4-of-7 multisig account. I do not know whether the signers are independent, or whether anyone reviews the signing off-chain. This is a measurement, not a claim that it is unsafe.
 
-Instance counts alone do not show risk. Details and blind spots are in [PROBLEM.md](PROBLEM.md); the scripts are `census-v3-top50.cjs` and `census-resolve-top1-controllers.cjs`.
+Instance counts alone do not show risk. Details and blind spots are in [PROBLEM.md](PROBLEM.md); the scripts are `census-v3-top50.cjs` and `census-resolve-top1-controllers.cjs`. The census itself ran on Google BigQuery (Hubble), but you do not need a Google account to check it: the query is `scripts/hubble-census.sql` and the raw results are committed as `hubble-census-raw.json`, `stellar-census-v2.json` and `stellar-census-v3-top50.json`.
+
+## Related work
+
+Upgrade safety is not a new idea. Here is what already exists and where Drydock sits. I looked for these in December 2026 and I may have missed some.
+
+- **Timelocks.** OpenZeppelin's `TimelockController` puts a mandatory delay between scheduling and running a privileged action. There is a [Stellar version](https://docs.openzeppelin.com/stellar-contracts/governance/timelock-controller). Safe's [Zodiac Delay Modifier](https://github.com/gnosis/SafeDelay) does the same for a multisig. Drydock also has a delay. What it adds is that owners can leave under the old code during the wait, even when paused, without asking anyone.
+- **Upgrade tooling on Stellar.** OpenZeppelin's [upgradeable module](https://docs.openzeppelin.com/stellar-contracts/utils/upgradeable) and its [upgrader CLI](https://github.com/OpenZeppelin/stellar-upgrader-cli) upgrade one contract and run checks first. Drydock is about a fleet that switches in one transaction (CAP-0085).
+- **Static upgrade checks.** [OpenZeppelin Upgrades plugins](https://docs.openzeppelin.com/upgrades-plugins/api-core) check storage layout and upgrade-safety rules on Ethereum. Drydock has a static diff too (`scripts/static-diff.cjs`), but it is one layer, not the main idea. The README says it cannot see malicious logic that reuses existing exports.
+- **Simulation.** Tools like Tenderly let wallets [preview a transaction before signing](https://help.safe.global/en/articles/259531-safe-wallet-security-with-tenderly-blockaid). A simulation shows what a transaction does for whoever sends it. It does not test, by itself, what a different user can do afterwards, which is the check Drydock runs.
+
+What I did not find: a gate that runs the candidate as a second, non-admin account before promotion, on Stellar. That is the gap the "usual self-test" row in the table above measures.
 
 ## What it costs
 
