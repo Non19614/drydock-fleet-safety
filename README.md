@@ -67,6 +67,20 @@ npm run build:web && npm run build:server && npm run start:server    # the whole
 
 `npm test -- --fresh` uses disposable Friendbot accounts, so you can run it as many times as you like.
 
+### Try it in the browser
+
+The [live site](https://non19614.github.io/drydock-fleet-safety/) has three ways to see it work on Stellar testnet. None of them needs an extension or a sign-up, and every step links to a real transaction.
+
+| Page | What happens | Takes |
+| :--- | :--- | :---: |
+| **Try it, option 1: live check** | Drydock deploys a new fleet, stages a known bad update and runs the real-user test. The bad update is rejected. The owner then walks out while the wait is armed. | about 100 s |
+| **Try it, option 2: upload your own** | Drop in your own `.wasm` (up to 64 KiB). Drydock deploys it on testnet and runs both the usual self-test and the real-user test on it. | about 60 s |
+| **Wallet: be the user** | Your browser makes a testnet key and signs the user steps itself: deposit 2.5 XLM, start a guarded upgrade, and withdraw during the wait. The server only sets up the fleet and plays the admin. | about 2 min |
+
+On the Wallet page the key is made in your browser, funded by Friendbot and kept only in that browser. You can show it, copy it or forget it. The server never sees it. There is also an optional "promote early" button. The server tries to switch the fleet to the new code before the wait is over, and the contract refuses it (`Error(Contract, #8)`). The page shows that refusal, then you sign the withdrawal while the update is still pending and check it on-chain.
+
+The server sleeps when nobody uses it. If you arrive first, a small card shows it waking up (usually under a minute). The runs are limited to one at a time and one a minute per visitor, so a run can say "busy, try again". All of it is testnet money. It is free and has no value.
+
 ## How it works
 
 Drydock sits in front of one atomic Stellar transaction (CAP-0085) that can switch a whole group of contracts to new code at once. That is useful and it is dangerous, because one bad pointer reaches everyone.
@@ -187,6 +201,6 @@ Runs are started by a [heartbeat workflow](.github/workflows/heartbeat.yml), bec
 | [PROVENANCE.md](PROVENANCE.md) | When things were built, and why the history was squashed once |
 | `contracts/` | `manager`, `account-fleet-manager`, `factory`, and the test vaults |
 | `scripts/` | Live testnet runs, census, static diff |
-| `web/` | The side-by-side demo page and its probe server |
+| `web/` | The site (landing, live check, upload, wallet page, judges page) and its API server |
 
 Built by Odun (Emmanuel Olagbemisoye), alone, in Lagos, for Stellar Hacks: Full Orbit. TODO-ODUN: add a demo video link here if you record one.
