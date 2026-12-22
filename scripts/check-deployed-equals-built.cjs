@@ -20,6 +20,8 @@ async function main() {
   const fetchOut = fetchIdx !== -1 ? process.argv[fetchIdx + 1] : null;
   const fetchFacIdx = process.argv.indexOf("--fetch-factory-out");
   const fetchFacOut = fetchFacIdx !== -1 ? process.argv[fetchFacIdx + 1] : null;
+  const fetchAcctIdx = process.argv.indexOf("--fetch-acct-mgr-out");
+  const fetchAcctOut = fetchAcctIdx !== -1 ? process.argv[fetchAcctIdx + 1] : null;
   const freshPath = "target/wasm32v1-none/release/fleet_manager.wasm";
   const wasmPath = (!useArtifact && fs.existsSync(freshPath)) ? freshPath : "wasm/fleet_manager.wasm";
   const localMgr = fs.readFileSync(wasmPath);
@@ -56,6 +58,31 @@ async function main() {
     };
   }
 
+  let accountFleetManagerCheck = null;
+  if (fs.existsSync("account-fleet-proof.json")) {
+    const acctProof = JSON.parse(fs.readFileSync("account-fleet-proof.json", "utf8"));
+    if (acctProof.managerId) {
+      const freshAcctPath = "target/wasm32v1-none/release/account_fleet_manager.wasm";
+      const acctPath = (!useArtifact && fs.existsSync(freshAcctPath)) ? freshAcctPath : "wasm/account_fleet_manager.wasm";
+      const localAcct = fs.readFileSync(acctPath);
+      const localAcctHash = crypto.createHash("sha256").update(localAcct).digest("hex");
+      const onChainAcct = await server.getContractWasmByContractId(acctProof.managerId);
+      const onChainAcctHash = crypto.createHash("sha256").update(onChainAcct).digest("hex");
+      if (fetchAcctOut) {
+        fs.writeFileSync(fetchAcctOut, onChainAcct);
+      }
+      assert.equal(localAcctHash, onChainAcctHash, `Deployed account_fleet_manager WASM hash does not match ${acctPath}!`);
+      accountFleetManagerCheck = {
+        managerId: acctProof.managerId,
+        comparedFile: acctPath,
+        fetchedOut: fetchAcctOut,
+        localSha256: localAcctHash,
+        onChainSha256: onChainAcctHash,
+        bytes: onChainAcct.length,
+      };
+    }
+  }
+
   console.log(JSON.stringify({
     verified: true,
     proofFile,
@@ -66,6 +93,7 @@ async function main() {
     onChainSha256: onChainHash,
     bytes: onChainWasm.length,
     factory: factoryCheck,
+    accountFleetManager: accountFleetManagerCheck,
   }, null, 2));
 }
 
