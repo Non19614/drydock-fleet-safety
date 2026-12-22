@@ -12,6 +12,11 @@ const PROD_TAG: &str = "prod";
 const NAIVE_PROBE_AMOUNT: i128 = 1_000_000; // 0.1 XLM hardcoded self-probe
 const TTL_THRESHOLD: u32 = 100_000;
 const TTL_EXTEND_TO: u32 = 200_000;
+/// Minimum guardian recovery delay floor enforced in `__constructor`:
+/// - Demo / Testnet floor: 15 seconds (never 0s, even if `min_timelock_secs == 0`)
+/// - Production recommended minimum: 7 days (604,800s); `is_demo_recovery_delay()` flags `< 7d`.
+pub const DEMO_MIN_RECOVERY_DELAY_SECS: u64 = 15;
+pub const PROD_MIN_RECOVERY_DELAY_SECS: u64 = 7 * 24 * 3600;
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,6 +77,7 @@ pub enum DataKey {
     Pending,
     PendingRollback,
     MinTimelockSecs,
+    RecoveryDelaySecs,
     GuardianPks,
     GuardianThreshold,
     GuardianNonce,
@@ -267,6 +273,15 @@ impl FleetSafetyManager {
         env.storage()
             .instance()
             .set(&DataKey::MinTimelockSecs, &min_timelock_secs);
+        let scaled = min_timelock_secs.saturating_mul(3);
+        let recovery_delay = if scaled < DEMO_MIN_RECOVERY_DELAY_SECS {
+            DEMO_MIN_RECOVERY_DELAY_SECS
+        } else {
+            scaled
+        };
+        env.storage()
+            .instance()
+            .set(&DataKey::RecoveryDelaySecs, &recovery_delay);
         env.storage()
             .instance()
             .set(&DataKey::GuardianPks, &guardian_pks);
@@ -939,12 +954,11 @@ impl FleetSafetyManager {
         if new_threshold < 1 || new_threshold > new_pks.len() {
             return Err(ManagerError::InvalidGuardianConfig);
         }
-        let base_delay: u64 = env
+        let recovery_delay: u64 = env
             .storage()
             .instance()
-            .get(&DataKey::MinTimelockSecs)
-            .unwrap_or(0);
-        let recovery_delay = base_delay.saturating_mul(3);
+            .get(&DataKey::RecoveryDelaySecs)
+            .unwrap_or(DEMO_MIN_RECOVERY_DELAY_SECS);
         let unlock_at = env.ledger().timestamp().saturating_add(recovery_delay);
         env.storage().instance().set(
             &DataKey::PendingGuardianRecovery,
@@ -1139,6 +1153,18 @@ impl FleetSafetyManager {
             .get::<_, Vec<BytesN<1312>>>(&DataKey::GuardianPks)
             .map(|v| v.len())
             .unwrap_or(0)
+    }
+
+    pub fn recovery_delay_secs(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::RecoveryDelaySecs)
+            .unwrap_or(DEMO_MIN_RECOVERY_DELAY_SECS)
+    }
+
+    /// Returns true when the configured guardian recovery delay is below the 7-day production floor.
+    pub fn is_demo_recovery_delay(env: Env) -> bool {
+        Self::recovery_delay_secs(env) < PROD_MIN_RECOVERY_DELAY_SECS
     }
 
     pub fn prod_wasm(env: Env) -> BytesN<32> {

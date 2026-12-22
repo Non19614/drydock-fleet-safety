@@ -8,7 +8,11 @@ const { rpc } = require("@stellar/stellar-sdk");
 const server = new rpc.Server("https://soroban-testnet.stellar.org");
 
 async function main() {
-  const proofFile = fs.existsSync("guardian-recovery-proof.json") ? "guardian-recovery-proof.json" : "m2-m3-proof.json";
+  const proofFile = fs.existsSync("e2e-factory-50-upgrade-proof.json")
+    ? "e2e-factory-50-upgrade-proof.json"
+    : fs.existsSync("guardian-recovery-proof.json")
+    ? "guardian-recovery-proof.json"
+    : "m2-m3-proof.json";
   const proof = JSON.parse(fs.readFileSync(proofFile, "utf8"));
   const useArtifact = process.argv.includes("--artifact");
   const freshPath = "target/wasm32v1-none/release/fleet_manager.wasm";

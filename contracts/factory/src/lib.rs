@@ -34,12 +34,11 @@ pub struct FleetConsentFactory;
 
 #[contractimpl]
 impl FleetConsentFactory {
-    /// Initializes factory pinned to `manager`'s CAP-85 `ExternalRef("prod")` (or `self`'s ref if `manager == self`).
-    /// When `pinned_wasm` is provided, sets `self`'s own `"prod"` ref so standalone factory deployments work directly.
-    pub fn __constructor(env: Env, manager: Address, asset: Address, pinned_wasm: BytesN<32>) {
-        let tag = String::from_str(&env, PROD_TAG);
-        env.executable_refs().set(&tag, &pinned_wasm);
-        env.executable_refs().extend_ttl(&tag, 100_000, 200_000);
+    /// Initializes factory pinned to `manager`'s CAP-85 `ExternalRef("prod")`.
+    /// All members deployed by this factory follow `manager`'s `"prod"` pointer atomically
+    /// when `manager.promote_prod(...)` executes. `FleetSafetyManager::prod_count()` counts
+    /// only manager-deployed vaults; `FleetConsentFactory::member_count()` counts factory members.
+    pub fn __constructor(env: Env, manager: Address, asset: Address) {
         env.storage().instance().set(&FactoryKey::Manager, &manager);
         env.storage().instance().set(&FactoryKey::Asset, &asset);
         env.storage().instance().set(&FactoryKey::MemberCount, &0u32);
@@ -48,6 +47,7 @@ impl FleetConsentFactory {
 
     /// Operator batch deployment up to `MAX_BATCH_SIZE` (20) members in one transaction,
     /// requiring explicit `owner.require_auth()` consent for every member in the same tx.
+    /// Each member points directly to `manager`'s CAP-85 `ExternalRef("prod")`.
     pub fn create_members_with_consent(
         env: Env,
         owners: Vec<Address>,
@@ -62,10 +62,10 @@ impl FleetConsentFactory {
         if owners.len() > MAX_BATCH_SIZE {
             return Err(FactoryError::BatchTooLarge);
         }
+        let manager: Address = env.storage().instance().get(&FactoryKey::Manager).unwrap();
         let asset: Address = env.storage().instance().get(&FactoryKey::Asset).unwrap();
-        let me = env.current_contract_address();
         let exec = ContractExecutable::ExternalRef(ContractExecutableRef {
-            owner: me.clone(),
+            owner: manager.clone(),
             tag: String::from_str(&env, PROD_TAG),
         });
         let mut count: u32 = env
@@ -91,13 +91,13 @@ impl FleetConsentFactory {
     }
 
     /// Permissionless self-onboarding: any outside owner joins the fleet in 1 tx by calling
-    /// `join_fleet` themselves (no operator coordination or multi-party `authorizeEntry` needed).
+    /// `join_fleet` themselves. The member points directly to `manager`'s CAP-85 `ExternalRef("prod")`.
     pub fn join_fleet(env: Env, owner: Address, salt: BytesN<32>) -> Address {
         owner.require_auth();
+        let manager: Address = env.storage().instance().get(&FactoryKey::Manager).unwrap();
         let asset: Address = env.storage().instance().get(&FactoryKey::Asset).unwrap();
-        let me = env.current_contract_address();
         let exec = ContractExecutable::ExternalRef(ContractExecutableRef {
-            owner: me.clone(),
+            owner: manager,
             tag: String::from_str(&env, PROD_TAG),
         });
         let addr = env
@@ -131,14 +131,25 @@ mod tests {
 
     const VAULT_V1_WASM: &[u8] = include_bytes!("../../../wasm/vault_v1.wasm");
 
+    #[contract]
+    pub struct RefOwner;
+
+    #[contractimpl]
+    impl RefOwner {
+        pub fn __constructor(env: Env, wasm: BytesN<32>) {
+            env.executable_refs()
+                .set(&String::from_str(&env, PROD_TAG), &wasm);
+        }
+    }
+
     #[test]
     fn factory_consent_batch_cap_self_join_and_member_exit() {
         let env = Env::default();
         let issuer = Address::generate(&env);
         let sac = env.register_stellar_asset_contract_v2(issuer).address();
-        let mgr = Address::generate(&env);
         let v1 = env.deployer().upload_contract_wasm(VAULT_V1_WASM);
-        let fac_id = env.register(FleetConsentFactory, (&mgr, &sac, &v1));
+        let mgr = env.register(RefOwner, (&v1,));
+        let fac_id = env.register(FleetConsentFactory, (&mgr, &sac));
         let fac = FleetConsentFactoryClient::new(&env, &fac_id);
 
         // 1. Missing owner auth MUST fail
