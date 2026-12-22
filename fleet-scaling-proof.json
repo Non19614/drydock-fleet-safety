@@ -1,0 +1,625 @@
+{
+  "measuredAt": "2026-12-22T17:33:16.999Z",
+  "network": "Stellar Testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "networkFeeConfig": {
+    "latestLedger": 6387337,
+    "fetchedAt": "2026-12-22T17:25:44.921Z",
+    "fee_write_ledger_entry": 1250,
+    "fee_disk_read_ledger_entry": 781,
+    "fee_disk_read_1kb": 223,
+    "tx_max_write_ledger_entries": 200,
+    "tx_max_write_bytes": 132096,
+    "tx_max_disk_read_entries": 200,
+    "soroban_state_target_size_bytes": 7000000000,
+    "rent_fee_1kb_state_size_high": 10000,
+    "soroban_state_rent_fee_growth_factor": 5000,
+    "fee_write_1kb": 437,
+    "tx_max_footprint_entries": 400,
+    "min_persistent_ttl": 120960,
+    "persistent_rent_rate_denominator": 1215,
+    "live_soroban_state_size_bytes_latest": 7233233678,
+    "live_soroban_state_size_gb_latest": 7.233
+  },
+  "factoryBatchLimit": {
+    "maxSingleTxFactoryBatch": 20,
+    "firstExceeded": {
+      "batchSize": 22,
+      "error": "HostError: Error(Contract, #2)"
+    },
+    "probes": [
+      {
+        "batchSize": 15,
+        "fits": true,
+        "cpuInsns": 14126603,
+        "readEntries": 3,
+        "writeEntries": 16,
+        "writeBytes": 5564
+      },
+      {
+        "batchSize": 20,
+        "fits": true,
+        "cpuInsns": 19191610,
+        "readEntries": 3,
+        "writeEntries": 21,
+        "writeBytes": 7324
+      },
+      {
+        "batchSize": 22,
+        "fits": false,
+        "error": "HostError: Error(Contract, #2)"
+      }
+    ]
+  },
+  "standaloneBaseline": {
+    "contractType": "VaultOzV1 -> VaultOzV2 (OpenZeppelin Upgradeable, 5 live 1-by-1 txs)",
+    "liveMeasuredCount": 5,
+    "upgrades": [
+      {
+        "label": "standalone_upgrade_1",
+        "hash": "8bb17752b76f068079ed4b06dad20c2719840eaba45dd6c78390260d9ff7a0e7",
+        "ledger": 6387367,
+        "horizonConfirmed": true,
+        "cpuInsns": 778174,
+        "readEntries": 3,
+        "writeEntries": 1,
+        "writeBytes": 304,
+        "txBytes": 744,
+        "feeStroops": 669732643,
+        "feeXlm": 66.9732643,
+        "rentStroops": 669728165
+      },
+      {
+        "label": "standalone_upgrade_2",
+        "hash": "088f42d2ed996ba9b507191bdd117b73a8423cca781a5242ef91043af0f9a1d6",
+        "ledger": 6387368,
+        "horizonConfirmed": true,
+        "cpuInsns": 778174,
+        "readEntries": 3,
+        "writeEntries": 1,
+        "writeBytes": 304,
+        "txBytes": 744,
+        "feeStroops": 669724705,
+        "feeXlm": 66.9724705,
+        "rentStroops": 669720227
+      },
+      {
+        "label": "standalone_upgrade_3",
+        "hash": "c4e0e8bd46b6e913f0c3abe20b495070bc4b57376bcfca60bcbfb47d677d2b18",
+        "ledger": 6387369,
+        "horizonConfirmed": true,
+        "cpuInsns": 778174,
+        "readEntries": 3,
+        "writeEntries": 1,
+        "writeBytes": 304,
+        "txBytes": 744,
+        "feeStroops": 669723771,
+        "feeXlm": 66.9723771,
+        "rentStroops": 669719293
+      },
+      {
+        "label": "standalone_upgrade_4",
+        "hash": "91d3b971c3e3126d033f904d54992f2063a86fe6013f0f142727080e898d032c",
+        "ledger": 6387370,
+        "horizonConfirmed": true,
+        "cpuInsns": 778174,
+        "readEntries": 3,
+        "writeEntries": 1,
+        "writeBytes": 304,
+        "txBytes": 744,
+        "feeStroops": 669723304,
+        "feeXlm": 66.9723304,
+        "rentStroops": 669718826
+      },
+      {
+        "label": "standalone_upgrade_5",
+        "hash": "54197cc689142aa70b6eb2929229d832c1a1d7dafa1dd1654a2c9b31afee1a34",
+        "ledger": 6387371,
+        "horizonConfirmed": true,
+        "cpuInsns": 778174,
+        "readEntries": 3,
+        "writeEntries": 1,
+        "writeBytes": 304,
+        "txBytes": 744,
+        "feeStroops": 669723304,
+        "feeXlm": 66.9723304,
+        "rentStroops": 669718826
+      }
+    ],
+    "perMember": {
+      "cpuInsns": 778174,
+      "readEntries": 3,
+      "writeEntries": 1,
+      "txBytes": 744,
+      "feeStroops": 669725545,
+      "feeXlm": 66.9725545,
+      "rentStroops": 669721067
+    },
+    "scaledTotals": {
+      "5": {
+        "fleetSize": 5,
+        "txCount": 5,
+        "cpuInsns": 3890870,
+        "readEntries": 15,
+        "writeEntries": 5,
+        "txBytes": 3720,
+        "feeStroops": 3348627725,
+        "feeXlm": 334.8627725,
+        "note": "5/5 directly executed live"
+      },
+      "20": {
+        "fleetSize": 20,
+        "txCount": 20,
+        "cpuInsns": 15563480,
+        "readEntries": 60,
+        "writeEntries": 20,
+        "txBytes": 14880,
+        "feeStroops": 13394510900,
+        "feeXlm": 1339.45109,
+        "note": "linear N * measured per-member (20 separate txs)"
+      },
+      "50": {
+        "fleetSize": 50,
+        "txCount": 50,
+        "cpuInsns": 38908700,
+        "readEntries": 150,
+        "writeEntries": 50,
+        "txBytes": 37200,
+        "feeStroops": 33486277250,
+        "feeXlm": 3348.627725,
+        "note": "linear N * measured per-member (50 separate txs)"
+      },
+      "100": {
+        "fleetSize": 100,
+        "txCount": 100,
+        "cpuInsns": 77817400,
+        "readEntries": 300,
+        "writeEntries": 100,
+        "txBytes": 74400,
+        "feeStroops": 66972554500,
+        "feeXlm": 6697.25545,
+        "note": "linear N * measured per-member (100 separate txs)"
+      }
+    }
+  },
+  "fleets": [
+    {
+      "fleetSize": 5,
+      "managerId": "CDJWVJAF5DF2MJ2YQ2M5VCWE45UQB7YYTS3GHXSENQ3M2XK2L734QIN5",
+      "factoryId": "CAJFHCI7KMY6WL5CNBWUILFZKZ3VJK6DZKZET6KVMV3F3FCCNW55Q3NA",
+      "verifiedV1Before": 5,
+      "verifiedV2After": 5,
+      "factoryDeployBatches": [
+        {
+          "batchSize": 5,
+          "hash": "4521f0544a5045c588b76681c467a7c464c77072bdfdce5ebefcd6ef3e10339b",
+          "cpuInsns": 4811474,
+          "writeEntries": 6,
+          "feeStroops": 654027348
+        }
+      ],
+      "steps": {
+        "stage": {
+          "label": "n5_stage",
+          "hash": "8595351810e24b52d1deb88d441c877954556c3f94a69fe6c98e7bbb7d4af265",
+          "ledger": 6387379,
+          "horizonConfirmed": true,
+          "cpuInsns": 1269070,
+          "readEntries": 2,
+          "writeEntries": 2,
+          "writeBytes": 2492,
+          "txBytes": 592,
+          "feeStroops": 5941,
+          "feeXlm": 0.0005941,
+          "rentStroops": 0
+        },
+        "probe": {
+          "label": "n5_probe",
+          "hash": "8cbb04e39c21047b74e13e6c7cebefb4d5a7ddb36a74c7b848e9c42daa6bb070",
+          "ledger": 6387380,
+          "horizonConfirmed": true,
+          "cpuInsns": 6515168,
+          "readEntries": 4,
+          "writeEntries": 5,
+          "writeBytes": 3416,
+          "txBytes": 2008,
+          "feeStroops": 474169619,
+          "feeXlm": 47.4169619,
+          "rentStroops": 474151384
+        },
+        "attest": {
+          "label": "n5_attest",
+          "hash": "88b615c3d4b496b939788876efe43bff90eb7369a6eb54694adc268ba9a2f8db",
+          "ledger": 6387382,
+          "horizonConfirmed": true,
+          "cpuInsns": 2111914,
+          "readEntries": 1,
+          "writeEntries": 2,
+          "writeBytes": 2776,
+          "txBytes": 644,
+          "feeStroops": 84730650,
+          "feeXlm": 8.473065,
+          "rentStroops": 84724222
+        },
+        "promote": {
+          "label": "n5_promote",
+          "hash": "f96820c00bafa7c2931010f5b71f36db35c02dff6ae6867684d39edc50baf56b",
+          "ledger": 6387383,
+          "horizonConfirmed": true,
+          "cpuInsns": 1478314,
+          "readEntries": 3,
+          "writeEntries": 2,
+          "writeBytes": 2560,
+          "txBytes": 700,
+          "feeStroops": 6268,
+          "feeXlm": 0.0006268,
+          "rentStroops": 0
+        }
+      },
+      "gatedFirstRun": {
+        "txCount": 4,
+        "cpuInsns": 11374466,
+        "readEntries": 10,
+        "writeEntries": 11,
+        "txBytes": 3944,
+        "feeStroops": 558912478,
+        "feeXlm": 55.8912478,
+        "rentStroops": 558875606
+      },
+      "promoteAlone": {
+        "txCount": 1,
+        "cpuInsns": 1478314,
+        "readEntries": 3,
+        "writeEntries": 2,
+        "txBytes": 700,
+        "feeStroops": 6268,
+        "feeXlm": 0.0006268,
+        "rentStroops": 0
+      }
+    },
+    {
+      "fleetSize": 20,
+      "managerId": "CDMDVOL32QR5XED45I5C6WFYYYHLU6TOZDL2PA5SNOIQZ47ICTBQQF46",
+      "factoryId": "CDTUX2EI2HI6R34RB74HOZVMJKVNMAYKZ3NG4ZTCC6Z66YUZMJRARNON",
+      "verifiedV1Before": 20,
+      "verifiedV2After": 20,
+      "factoryDeployBatches": [
+        {
+          "batchSize": 20,
+          "hash": "625d0ced86cda9c7d6c7b560a8f82f6d7ebb521a63bf9d8f8cd605e93beb1e57",
+          "cpuInsns": 19211994,
+          "writeEntries": 21,
+          "feeStroops": 2616154875
+        }
+      ],
+      "steps": {
+        "stage": {
+          "label": "n20_stage",
+          "hash": "933b08063763a945bb5ed7ef8bd736ee23a2ba398bc03908d20922d4ab298c04",
+          "ledger": 6387391,
+          "horizonConfirmed": true,
+          "cpuInsns": 1269070,
+          "readEntries": 2,
+          "writeEntries": 2,
+          "writeBytes": 2492,
+          "txBytes": 592,
+          "feeStroops": 5941,
+          "feeXlm": 0.0005941,
+          "rentStroops": 0
+        },
+        "probe": {
+          "label": "n20_probe",
+          "hash": "5ca54e0b9111e54968223646b4fff2d6922eca24e8d23157ee181ce469e2d494",
+          "ledger": 6387392,
+          "horizonConfirmed": true,
+          "cpuInsns": 6518028,
+          "readEntries": 4,
+          "writeEntries": 5,
+          "writeBytes": 3416,
+          "txBytes": 2008,
+          "feeStroops": 474169620,
+          "feeXlm": 47.416962,
+          "rentStroops": 474151384
+        },
+        "attest": {
+          "label": "n20_attest",
+          "hash": "0c6b7c08f10998737fbd1e65013ae39e15558afff9c925a396986c5dbabb6dde",
+          "ledger": 6387394,
+          "horizonConfirmed": true,
+          "cpuInsns": 2111914,
+          "readEntries": 1,
+          "writeEntries": 2,
+          "writeBytes": 2776,
+          "txBytes": 644,
+          "feeStroops": 85896838,
+          "feeXlm": 8.5896838,
+          "rentStroops": 85890410
+        },
+        "promote": {
+          "label": "n20_promote",
+          "hash": "37d22482f8b968e5ba62e5dba1846b38c23a982fc1e83498808e8a517711500e",
+          "ledger": 6387395,
+          "horizonConfirmed": true,
+          "cpuInsns": 1478314,
+          "readEntries": 3,
+          "writeEntries": 2,
+          "writeBytes": 2560,
+          "txBytes": 700,
+          "feeStroops": 6268,
+          "feeXlm": 0.0006268,
+          "rentStroops": 0
+        }
+      },
+      "gatedFirstRun": {
+        "txCount": 4,
+        "cpuInsns": 11377326,
+        "readEntries": 10,
+        "writeEntries": 11,
+        "txBytes": 3944,
+        "feeStroops": 560078667,
+        "feeXlm": 56.0078667,
+        "rentStroops": 560041794
+      },
+      "promoteAlone": {
+        "txCount": 1,
+        "cpuInsns": 1478314,
+        "readEntries": 3,
+        "writeEntries": 2,
+        "txBytes": 700,
+        "feeStroops": 6268,
+        "feeXlm": 0.0006268,
+        "rentStroops": 0
+      }
+    },
+    {
+      "fleetSize": 50,
+      "managerId": "CBYSGDFHYG4KTKPZILSJMFC3X4PFFP64JW2A3VHC6EZSZ4DE6BYIAZFF",
+      "factoryId": "CCDDLXWSB4SE5P3LYBI3FL5P4CD2433ZIPB43S6MCPJIBBEECSZGFE44",
+      "verifiedV1Before": 50,
+      "verifiedV2After": 50,
+      "factoryDeployBatches": [
+        {
+          "batchSize": 20,
+          "hash": "bd9781ec4524f4a178ec59076e17d9572088f0b854e109e5d3f21673d2841fe2",
+          "cpuInsns": 19210538,
+          "writeEntries": 21,
+          "feeStroops": 2652163495
+        },
+        {
+          "batchSize": 20,
+          "hash": "8a9d2150498b37a52cbd38fd93760e7315b13268949c0fa8742e1a86ff25a4b2",
+          "cpuInsns": 19201646,
+          "writeEntries": 21,
+          "feeStroops": 2652163492
+        },
+        {
+          "batchSize": 10,
+          "hash": "d978a6fb233b8f75161dca1babb3881241e2708424d3afc77e073a9b0aa02df6",
+          "cpuInsns": 9340457,
+          "writeEntries": 11,
+          "feeStroops": 1326064931
+        }
+      ],
+      "steps": {
+        "stage": {
+          "label": "n50_stage",
+          "hash": "658267f8605814b8558b79aaf72cc1137fb0d20948866931c1c6df434733e013",
+          "ledger": 6387405,
+          "horizonConfirmed": true,
+          "cpuInsns": 1269070,
+          "readEntries": 2,
+          "writeEntries": 2,
+          "writeBytes": 2492,
+          "txBytes": 592,
+          "feeStroops": 5941,
+          "feeXlm": 0.0005941,
+          "rentStroops": 0
+        },
+        "probe": {
+          "label": "n50_probe",
+          "hash": "e0c87c1cb27405016fe545af9176dda1b109932fe0f4dece2dbdecd1e5bfb7ae",
+          "ledger": 6387406,
+          "horizonConfirmed": true,
+          "cpuInsns": 6517976,
+          "readEntries": 4,
+          "writeEntries": 5,
+          "writeBytes": 3416,
+          "txBytes": 2008,
+          "feeStroops": 480695103,
+          "feeXlm": 48.0695103,
+          "rentStroops": 480676867
+        },
+        "attest": {
+          "label": "n50_attest",
+          "hash": "7c50b2af22cfb55b356f5bfe0d4727979dec501489a82e077c3be6043044e9d8",
+          "ledger": 6387408,
+          "horizonConfirmed": true,
+          "cpuInsns": 2111914,
+          "readEntries": 1,
+          "writeEntries": 2,
+          "writeBytes": 2776,
+          "txBytes": 644,
+          "feeStroops": 85896838,
+          "feeXlm": 8.5896838,
+          "rentStroops": 85890410
+        },
+        "promote": {
+          "label": "n50_promote",
+          "hash": "4c0f36d3f972e50cf5b45407f0c206d3a214f82741174363e31d6e2fbe63702a",
+          "ledger": 6387409,
+          "horizonConfirmed": true,
+          "cpuInsns": 1478314,
+          "readEntries": 3,
+          "writeEntries": 2,
+          "writeBytes": 2560,
+          "txBytes": 700,
+          "feeStroops": 6268,
+          "feeXlm": 0.0006268,
+          "rentStroops": 0
+        }
+      },
+      "gatedFirstRun": {
+        "txCount": 4,
+        "cpuInsns": 11377274,
+        "readEntries": 10,
+        "writeEntries": 11,
+        "txBytes": 3944,
+        "feeStroops": 566604150,
+        "feeXlm": 56.660415,
+        "rentStroops": 566567277
+      },
+      "promoteAlone": {
+        "txCount": 1,
+        "cpuInsns": 1478314,
+        "readEntries": 3,
+        "writeEntries": 2,
+        "txBytes": 700,
+        "feeStroops": 6268,
+        "feeXlm": 0.0006268,
+        "rentStroops": 0
+      }
+    },
+    {
+      "fleetSize": 100,
+      "managerId": "CDOFAZCNGVIK4ZXVBEH54227PV2PJXJF6NRNLHOGHMUWO4EOP5Q3EPH7",
+      "factoryId": "CDJKUSE7XJSATTWVS4QU4URU5LVEYLEHQAJCHXQHZR6TNZ3Q7HKJPIIY",
+      "verifiedV1Before": 100,
+      "verifiedV2After": 100,
+      "factoryDeployBatches": [
+        {
+          "batchSize": 20,
+          "hash": "449ef4cedb56a8c267940807d8e2d2a7812c191d8f3d6cfff52d7aca60b7c58a",
+          "cpuInsns": 19207366,
+          "writeEntries": 21,
+          "feeStroops": 2652163494
+        },
+        {
+          "batchSize": 20,
+          "hash": "26e15e51746d562007327c1fec38e125017846a40b21f94bf044b02d3109c832",
+          "cpuInsns": 19194834,
+          "writeEntries": 21,
+          "feeStroops": 2652163490
+        },
+        {
+          "batchSize": 20,
+          "hash": "6fe7702e8cd309a251678caa9b4bc943bf616ab510fb6c4301de4b350a5e9506",
+          "cpuInsns": 19202790,
+          "writeEntries": 21,
+          "feeStroops": 2652163492
+        },
+        {
+          "batchSize": 20,
+          "hash": "8b51fe31c33d4b3660dece55cf6fa6aae440c89880860de97ef00f9270507179",
+          "cpuInsns": 19191142,
+          "writeEntries": 21,
+          "feeStroops": 2652163489
+        },
+        {
+          "batchSize": 20,
+          "hash": "798c929b2a83e38a0014211a11601b816af634085518581314298b354cbbb078",
+          "cpuInsns": 19188750,
+          "writeEntries": 21,
+          "feeStroops": 2652163488
+        }
+      ],
+      "steps": {
+        "stage": {
+          "label": "n100_stage",
+          "hash": "934979b59f6042225ef5118749115740e744a2d7112b83ef88996d1b20070915",
+          "ledger": 6387422,
+          "horizonConfirmed": true,
+          "cpuInsns": 1269070,
+          "readEntries": 2,
+          "writeEntries": 2,
+          "writeBytes": 2492,
+          "txBytes": 592,
+          "feeStroops": 5941,
+          "feeXlm": 0.0005941,
+          "rentStroops": 0
+        },
+        "probe": {
+          "label": "n100_probe",
+          "hash": "45ecc9eb3978e827d4cfc5ea837900c872110e9953cbb71dbbdd64be5b07c235",
+          "ledger": 6387423,
+          "horizonConfirmed": true,
+          "cpuInsns": 6518028,
+          "readEntries": 4,
+          "writeEntries": 5,
+          "writeBytes": 3416,
+          "txBytes": 2008,
+          "feeStroops": 480694056,
+          "feeXlm": 48.0694056,
+          "rentStroops": 480675820
+        },
+        "attest": {
+          "label": "n100_attest",
+          "hash": "0262f86dc2b399c63a787af351be7b650c215aec061a806b441b5604064dc710",
+          "ledger": 6387426,
+          "horizonConfirmed": true,
+          "cpuInsns": 2111914,
+          "readEntries": 1,
+          "writeEntries": 2,
+          "writeBytes": 2776,
+          "txBytes": 644,
+          "feeStroops": 85896838,
+          "feeXlm": 8.5896838,
+          "rentStroops": 85890410
+        },
+        "promote": {
+          "label": "n100_promote",
+          "hash": "38045c3520036c382c53ca566c15917b5813c6bb57d48274d660199edf8f130a",
+          "ledger": 6387427,
+          "horizonConfirmed": true,
+          "cpuInsns": 1478314,
+          "readEntries": 3,
+          "writeEntries": 2,
+          "writeBytes": 2560,
+          "txBytes": 700,
+          "feeStroops": 6268,
+          "feeXlm": 0.0006268,
+          "rentStroops": 0
+        }
+      },
+      "gatedFirstRun": {
+        "txCount": 4,
+        "cpuInsns": 11377326,
+        "readEntries": 10,
+        "writeEntries": 11,
+        "txBytes": 3944,
+        "feeStroops": 566603103,
+        "feeXlm": 56.6603103,
+        "rentStroops": 566566230
+      },
+      "promoteAlone": {
+        "txCount": 1,
+        "cpuInsns": 1478314,
+        "readEntries": 3,
+        "writeEntries": 2,
+        "txBytes": 700,
+        "feeStroops": 6268,
+        "feeXlm": 0.0006268,
+        "rentStroops": 0
+      }
+    }
+  ],
+  "crossover": {
+    "promoteAloneVsSeparate": {
+      "cpuCrossoverN": 2,
+      "feeCrossoverN": 1,
+      "promoteAvgCpu": 1478314,
+      "standalonePerMemberCpu": 778174,
+      "promoteAvgFeeStroops": 6268,
+      "standalonePerMemberFeeStroops": 669725545
+    },
+    "gatedFirstRunVsSeparate": {
+      "cpuCrossoverN": 15,
+      "feeCrossoverN": 1,
+      "gatedAvgCpu": 11376598,
+      "standalonePerMemberCpu": 778174,
+      "gatedAvgFeeStroops": 563049600,
+      "standalonePerMemberFeeStroops": 669725545,
+      "note": "Both gated first run (probe_multi_actor SAC rent) and standalone VaultOzV1.upgrade() (OpenZeppelin instance TTL bump) paid Testnet state-archival rent during this run (live state 7.233 GB > 7.000 GB target). Non-rent fee alone is 6,268 stroops for promote_prod vs 4,478 stroops per standalone upgrade (crossover N = 2)."
+    }
+  }
+}
