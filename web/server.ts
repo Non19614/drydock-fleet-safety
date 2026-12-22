@@ -26,6 +26,8 @@ import type {
   HealthResponse,
   IncidentNote,
   LiveProbeDetails,
+  ProbeAccepted,
+  ProbeJob,
   ProbeResponse,
   ProbeVerdict,
   ProofBranchCommit,
@@ -204,6 +206,32 @@ interface StoredTryOneMinuteJob {
 }
 
 const tryOneMinuteJobs = new Map<string, StoredTryOneMinuteJob>();
+
+interface StoredProbeJob {
+  id: string;
+  createdAt: number;
+  finishedAt?: number;
+  status: "running" | "done" | "failed";
+  steps: TryOneMinuteStep[];
+  result?: ProbeResponse;
+  error?: string;
+}
+
+const probeJobs = new Map<string, StoredProbeJob>();
+
+function pruneProbeJobs(): void {
+  const now = Date.now();
+  for (const [id, job] of probeJobs.entries()) {
+    if (now - job.createdAt > TRY_ONE_MIN_JOB_TTL_MS) {
+      probeJobs.delete(id);
+    }
+  }
+  while (probeJobs.size > TRY_ONE_MIN_MAX_JOBS) {
+    const oldestKey = probeJobs.keys().next().value;
+    if (!oldestKey) break;
+    probeJobs.delete(oldestKey);
+  }
+}
 
 function pruneTryOneMinuteJobs(): void {
   const now = Date.now();
@@ -790,6 +818,27 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     return;
   }
 
+  if (req.method === "GET" && reqUrl.startsWith("/api/probe/")) {
+    pruneProbeJobs();
+    const jobId = decodeURIComponent(reqUrl.slice("/api/probe/".length).split("?")[0] || "");
+    const job = probeJobs.get(jobId);
+    if (!job) {
+      const err: ApiErrorResponse = { error: "Job not found or expired" };
+      sendJson(res, 404, err);
+      return;
+    }
+    const body: ProbeJob = {
+      ok: true,
+      status: job.status,
+      elapsedMs: (job.finishedAt ?? Date.now()) - job.createdAt,
+      steps: job.steps,
+      ...(job.result ? { result: job.result } : {}),
+      ...(job.error ? { error: job.error } : {}),
+    };
+    sendJson(res, 200, body);
+    return;
+  }
+
   if (req.method === "POST" && reqUrl === "/api/probe") {
     const ip = req.socket.remoteAddress || "unknown";
     if (!checkRate(ip)) {
@@ -813,19 +862,47 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
     });
     req.on("end", () => {
       if (aborted) return;
+      const buf = Buffer.concat(chunks);
+      if (buf.length < 8 || buf[0] !== 0x00 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) {
+        const err: ApiErrorResponse = { error: "Invalid WASM magic header" };
+        sendJson(res, 400, err);
+        return;
+      }
+      if (activeProbes >= MAX_CONCURRENT_PROBES && probeQueue.length >= MAX_QUEUE_DEPTH) {
+        const err: ApiErrorResponse = {
+          error: `Probe queue full (max ${MAX_QUEUE_DEPTH} waiting); retry shortly`,
+        };
+        sendJson(res, 503, err, { "Retry-After": "15" });
+        return;
+      }
+
+      pruneProbeJobs();
+      const jobId = crypto.randomBytes(12).toString("hex");
+      const createdAt = Date.now();
+      const job: StoredProbeJob = {
+        id: jobId,
+        createdAt,
+        status: "running",
+        steps: [
+          { id: "fund", label: "Fund disposable Testnet accounts", status: "pending" },
+          { id: "upload", label: "Upload vault, manager & candidate WASMs", status: "pending" },
+          { id: "deploy", label: "Deploy Naive & Multi-Actor managers", status: "pending" },
+          { id: "naive", label: "Run naive admin self-probe", status: "pending" },
+          { id: "multi", label: "Run Drydock multi-actor probe", status: "pending" },
+        ],
+      };
+      probeJobs.set(jobId, job);
+
+      const accepted: ProbeAccepted = { ok: true, jobId };
+      sendJson(res, 202, accepted);
+
       void (async () => {
-        const buf = Buffer.concat(chunks);
-        if (buf.length < 8 || buf[0] !== 0x00 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) {
-          const err: ApiErrorResponse = { error: "Invalid WASM magic header" };
-          sendJson(res, 400, err);
-          return;
-        }
         try {
           await acquireProbeSlot();
         } catch (e: unknown) {
-          const status = e instanceof HttpError ? e.statusCode : 503;
-          const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
-          sendJson(res, status, err, { "Retry-After": "15" });
+          job.finishedAt = Date.now();
+          job.status = "failed";
+          job.error = e instanceof Error ? e.message : String(e);
           return;
         }
         try {
@@ -833,7 +910,16 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           const sourceRepo = parseSourceRepoFromWasm(buf);
           const gh = sourceRepo ? await checkGithubAttestation(sourceRepo, sha256) : { attested: false, count: 0 };
 
-          const liveProbe = await runLiveTestnetProbe(buf);
+          const liveProbe = await runLiveTestnetProbe(buf, {
+            includeOwnerExit: false,
+            onStep: (id, status, tx, ms) => {
+              const target = job.steps.find((s) => s.id === id);
+              if (!target) return;
+              target.status = status;
+              if (tx !== undefined) target.tx = tx;
+              if (ms !== undefined) target.ms = ms;
+            },
+          });
           const verdict: ProbeVerdict = !liveProbe.multiActorResult.passed
             ? "REJECTED_MULTI_ACTOR_CANARY"
             : gh.attested
@@ -856,11 +942,13 @@ export const server = http.createServer((req: IncomingMessage, res: ServerRespon
           stats.recent.unshift(entry);
           stats.recent = stats.recent.slice(0, 10);
 
-          sendJson(res, 200, entry);
+          job.finishedAt = Date.now();
+          job.result = entry;
+          job.status = "done";
         } catch (e: unknown) {
-          const status = e instanceof HttpError ? e.statusCode : 502;
-          const err: ApiErrorResponse = { error: e instanceof Error ? e.message : String(e) };
-          sendJson(res, status, err);
+          job.finishedAt = Date.now();
+          job.status = "failed";
+          job.error = e instanceof Error ? e.message : String(e);
         } finally {
           releaseProbeSlot();
         }

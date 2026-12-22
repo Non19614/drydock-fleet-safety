@@ -42,6 +42,20 @@ export type ProbeVerdict =
   | "PASSED_CANARY_AND_SEP55"
   | "PASSED_CANARY_UNATTESTED_SEP55";
 
+export interface ProbeAccepted {
+  ok: true;
+  jobId: string;
+}
+
+export interface ProbeJob {
+  ok: true;
+  status: "running" | "done" | "failed";
+  elapsedMs: number;
+  steps: TryOneMinuteStep[];
+  result?: ProbeResponse;
+  error?: string;
+}
+
 export interface ProbeResponse {
   at: string;
   sha256: string;
