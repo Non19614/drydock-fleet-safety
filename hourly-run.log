@@ -1,2 +1,2 @@
-PASS fresh NaiveCanary promoted v2_trojan: 2f3dbda2be80e9990699dd62bc9c7e58a3b97da05b2bb4f80e5b6d4d80a1a755
-PASS fresh MultiActorCanary rejected v2_trojan (code=4): dbddd6135ff5a2ff1ceb57581c1e54d19bb8ac4b2309ff451a7bf208c6f3cdf2
+PASS fresh NaiveCanary promoted v2_trojan: e714dd22909d42d337d1118580bbb09e5dd7345a61ece16137b1e1e6a99954ab
+PASS fresh MultiActorCanary rejected v2_trojan (code=4): df75e9e5838e4d0218cb3c251067417d41d8d6d63328627720e2a17f8c650f54
