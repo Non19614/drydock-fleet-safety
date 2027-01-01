@@ -1,6 +1,6 @@
 {
-  "heartbeatAt": "2027-01-01T11:01:49.830Z",
-  "ledger": 6555529,
+  "heartbeatAt": "2027-01-01T11:59:50.382Z",
+  "ledger": 6556225,
   "managerId": "CBB3X46BKFFHUEGITWXOXLXQORHFOHXILJ32YB2AMJ72OBDDGMHWVABK",
   "prodWasm": {
     "0": 0,
